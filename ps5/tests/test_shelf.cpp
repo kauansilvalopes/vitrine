@@ -246,6 +246,10 @@ static void test_settings()
     CHECK(h && h->count == 2 && h->last == 2000 && h->ms == 120000);
     CHECK(!r.history_of("nobody"));
     CHECK(r.session.id == "ps2:b" && r.session.app == "PPSA99841" && r.session.start == 3000);
+    CHECK(r.last_shelf.empty() && r.last_game.empty()); // nowhere yet: nothing written
+    s.last_shelf = "psx", s.last_game = "psx:1a2b";
+    const Settings at = Settings::from_json(s.to_json());
+    CHECK(at.last_shelf == "psx" && at.last_game == "psx:1a2b");
     // an old settings.json (no ms, no session) still reads
     const Settings old = Settings::from_json(R"({"history":{"x":{"last":5,"count":1}}})");
     CHECK(old.history_of("x") && old.history_of("x")->ms == 0 && old.session.id.empty() && old.hidden.empty());

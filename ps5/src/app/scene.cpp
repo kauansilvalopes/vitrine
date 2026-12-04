@@ -224,9 +224,46 @@ void ShelfScreen::set_library(ShelfModel model, double now)
     library_ = std::move(model);
     model_ = library_;
     arrange(now);
+    restore_place();
     shown_shelf_ = -1;
     layout(now, true);
     settle(now);
+}
+
+void ShelfScreen::restore_place()
+{
+    // once, on the first library that has shelves; a later one (a rescan) keeps where you are (arrange())
+    if (place_restored_ || model_.empty())
+        return;
+    place_restored_ = true;
+    if (settings_.last_shelf.empty())
+        return;
+    for (int i = 0; i < model_.shelf_count(); ++i)
+        if (data::style(model_.shelf(i).system).key == settings_.last_shelf)
+        {
+            while (model_.current() != i && model_.switch_shelf(1))
+            {
+            }
+            const auto &items = model_.cur().items;
+            for (std::size_t k = 0; k < items.size(); ++k)
+                if (items[k].kind == ItemKind::game && items[k].game.id == settings_.last_game)
+                    model_.go(static_cast<int>(k));
+            return;
+        }
+}
+
+void ShelfScreen::save_place()
+{
+    place_due_ = -1.0;
+    if (model_.empty())
+        return;
+    const Item *it = model_.item();
+    const std::string shelf(data::style(model_.cur().system).key);
+    const std::string game = it && it->kind == ItemKind::game ? it->game.id : std::string();
+    if (shelf == settings_.last_shelf && game == settings_.last_game)
+        return;
+    settings_.last_shelf = shelf, settings_.last_game = game;
+    save_settings(settings_); // quietly: a place not kept only means starting at the first shelf
 }
 
 float ShelfScreen::case_height() const
@@ -305,6 +342,7 @@ void ShelfScreen::on_moved(double now)
     bg_due_ = now + 0.12; // updateBg(): setTimeout(..., 120)
     info_since_ = now;    // .info rise 450 ms
     landed_at_ = now;     // landSel(): .landed after 380 ms (sheen)
+    place_due_ = now + 2.0;
     // a new selection starts face up (its box gets a fresh rotateY(0))
     flipped_ = false;
     flip_.set(0.0f, now, true);
@@ -336,6 +374,7 @@ void ShelfScreen::play(double now)
     if (r.app.size() != 9)
         return toast(trf("No emulator for %s on this console", tab_name(sys)), false, false, now);
     const std::string app_id = r.app;
+    save_place(); // the console may close Vitrine for the game
     if (launcher_.start(std::move(r)))
     {
         starting_id_ = g.id; // app.js HIST: recorded once the game is up (draw_toast)
@@ -874,6 +913,8 @@ void ShelfScreen::set_flipped(bool on, double now)
 
 void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
 {
+    if (place_due_ >= 0.0 && now >= place_due_)
+        save_place();
     if (launching_)
     {
         if (in.is_pressed(hui::Action::back) && (launch_failed_ || launch_end_ >= 0.0))

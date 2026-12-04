@@ -93,6 +93,12 @@ std::string Settings::to_json() const
     cJSON_AddBoolToObject(root, "backs", backs);
     cJSON_AddStringToObject(root, "sort", sort.c_str());
     cJSON_AddStringToObject(root, "filter", filter.c_str());
+    if (!last_shelf.empty())
+    {
+        cJSON *at = cJSON_AddObjectToObject(root, "last");
+        cJSON_AddStringToObject(at, "shelf", last_shelf.c_str());
+        cJSON_AddStringToObject(at, "game", last_game.c_str());
+    }
     cJSON *m = cJSON_AddObjectToObject(root, "moves");
     for (const auto &[id, key] : moves)
         cJSON_AddStringToObject(m, id.c_str(), key.c_str());
@@ -140,6 +146,14 @@ Settings Settings::from_json(const std::string &json)
         s.sort = o->valuestring;
     if (const cJSON *f = cJSON_GetObjectItemCaseSensitive(root, "filter"); cJSON_IsString(f) && f->valuestring)
         s.filter = f->valuestring;
+    if (const cJSON *at = cJSON_GetObjectItemCaseSensitive(root, "last"); cJSON_IsObject(at))
+    {
+        const cJSON *sh = cJSON_GetObjectItemCaseSensitive(at, "shelf"), *g = cJSON_GetObjectItemCaseSensitive(at, "game");
+        if (cJSON_IsString(sh) && sh->valuestring)
+            s.last_shelf = sh->valuestring;
+        if (cJSON_IsString(g) && g->valuestring)
+            s.last_game = g->valuestring;
+    }
     const cJSON *e = nullptr;
     cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(root, "moves"))
         if (e->string && cJSON_IsString(e) && e->valuestring)

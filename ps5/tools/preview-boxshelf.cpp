@@ -553,11 +553,22 @@ int main(int argc, char **argv)
                 arranged.filter = f;
             screen.set_settings(arranged);
         }
-        screen.set_library(real_library(".local/listings"), 0.0);
+        auto lib = real_library(".local/listings");
+        // BOXSHELF_RESUME=1: the pick is where a last session left off (settings "last"); the screen opens there itself
+        const bool resume = std::getenv("BOXSHELF_RESUME") != nullptr;
+        if (resume)
+        {
+            auto left = screen.settings();
+            for (int i = 0; i < lib.shelf_count(); ++i)
+                if (lib.shelf(i).system == sys && pick < static_cast<int>(lib.shelf(i).items.size()))
+                    left.last_shelf = key, left.last_game = lib.shelf(i).items[static_cast<std::size_t>(pick)].game.id;
+            screen.set_settings(left);
+        }
+        screen.set_library(std::move(lib), 0.0);
         auto &m = screen.model();
         if (m.empty())
             return 5;
-        for (int k = 0; k < m.shelf_count() && m.cur().system != sys; ++k)
+        for (int k = 0; !resume && k < m.shelf_count() && m.cur().system != sys; ++k)
             m.switch_shelf(1);
         double now = 5.0;
         // BOXSHELF_WALK=<from>: walk there from that case, a step at a time, as a held D-pad would (the cover cache
@@ -576,7 +587,8 @@ int main(int argc, char **argv)
                 }
                 now += 0.2;
             }
-        m.go(pick);
+        if (!resume)
+            m.go(pick);
         screen.settle(now);
         // frames until the cover thread has brought every cover in view (or 4 s)
         for (int frame = 0; frame < 240; ++frame)

@@ -176,6 +176,12 @@ class ShelfScreen
     // bump(): translateX(d*10px) on the .box, its .75 s transition, back after 120 ms)
     Glide bump_{0.0f, 0.0f, -1.0, .75f, Bezier{.3f, .95f, .25f, 1.0f}, true};
     double bump_back_ = -1.0;
+    // app.js save(): where the shelf is left, written 2 s after the last move (each write may go through FTP) and
+    // before a game starts; restored when the first library arrives (openInto "last")
+    double place_due_ = -1.0;
+    bool place_restored_ = false;
+    void save_place();
+    void restore_place();
     double north_down_ = -1.0, menu_down_ = -1.0;
     ShelfModel library_; // every game, in each shelf's own order; model_ is what the sort and filter leave
     std::string starting_id_; // the game being started: it goes into the history once the console confirms it
