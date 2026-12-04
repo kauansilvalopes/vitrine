@@ -108,6 +108,8 @@ class ShelfScreen
         return !launching_ && !qm_open_ && !det_open_ && !isp_on_;
     }
     void open_menu(double now);
+    // Menu → Hide this game: hidden, the shelf on its neighbour, "Hidden: X" with Undo (Square) for 6 s
+    void hide_selected(double now);
     // Settings → Box art: 1 find what is missing, 2 download everything again; 0 when nothing was asked. Once.
     int take_art_request()
     {
@@ -219,6 +221,11 @@ class ShelfScreen
     unsigned launch_serial_ = 0;
     std::string toast_;
     bool toast_work_ = false, toast_done_ = false;
+    // app.js hideGame(): the game just hidden, while its toast offers Undo (Square, 6 s); any other toast ends it
+    std::string undo_id_, undo_title_;
+    void undo_hide(double now);
+    // After arrange(): the selection on this game when the shelf has it
+    void select_game(const std::string &game_id);
     double toast_at_ = -10.0, toast_until_ = -10.0;
     Glide pill_x_, pill_w_;
     std::string flash_;

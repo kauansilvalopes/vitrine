@@ -618,6 +618,28 @@ int main(int argc, char **argv)
             host.render(screen, now + 0.13);
             return host.write_ppm(argv[1]) ? 0 : 3;
         }
+        // BOXSHELF_HIDE=1: Menu → Hide this game on the pick (the toast with Undo, the shelf on its neighbour);
+        // 2: then Square, as Undo (the game back, selected again)
+        if (const char *hide = std::getenv("BOXSHELF_HIDE"))
+        {
+            screen.hide_selected(now);
+            for (int frame = 0; frame < 120; ++frame)
+            {
+                host.render(screen, now + 0.02);
+                if (frame > 2 && screen.covers_pending() == 0)
+                    break;
+                usleep(16000);
+            }
+            if (std::atoi(hide) >= 2)
+            {
+                now += 2.0;
+                host.render(screen, now);
+                press(screen, now, hui::Action::west);
+                screen.input(hui::InputFrame{}, now + 0.016, 0.016f);
+            }
+            host.render(screen, now + 1.2);
+            return host.write_ppm(argv[1]) ? 0 : 3;
+        }
         if (flip == 3)
         {
             // Cross: the launch screen (on the PC the start answers at once: "needs the console")

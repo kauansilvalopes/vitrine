@@ -392,6 +392,7 @@ void ShelfScreen::play(double now)
 // .toast: a white pill sliding down from the top; a working one has a turning ring and stays, others leave.
 void ShelfScreen::toast(const std::string &message, bool working, bool done, double now)
 {
+    undo_id_.clear(); // toastShow(): a new toast takes the Undo away
     if (toast_.empty() || now > toast_until_ + .45)
         toast_at_ = now;
     toast_ = message;
@@ -475,7 +476,11 @@ void ShelfScreen::draw_toast(DrawList &list, double now)
     }
     // padding 9px 16px, 13px 600, border-radius 999px, background rgba(255,255,255,.95), color #10121a
     const float fs = 13.0f, ring = toast_work_ ? 11.0f + 9.0f : 0.0f;
-    const float tw = measure(Face::lexend600, toast_, fs) + ring;
+    // .t-undo: margin-left 10px, padding 3px 10px 3px 6px, gap 6px, 12px, #10121a pill; .g 18px, radius 5,
+    // rgba(255,255,255,.18) with the Square shape
+    const bool undo = !undo_id_.empty() && now <= toast_until_;
+    const float undo_w = undo ? 10.0f + 6.0f + 18.0f + 6.0f + measure(Face::lexend600, tr("Undo"), 12.0f) + 10.0f : 0.0f;
+    const float tw = measure(Face::lexend600, toast_, fs) + ring + undo_w;
     const float h = 9.0f * 2 + 17.0f, w = tw + 32.0f;
     const float top = 22.0f, hidden = -(h + 60.0f);
     const float y = top + hidden * (1.0f - in) + (hidden - top) * out;
@@ -491,8 +496,17 @@ void ShelfScreen::draw_toast(DrawList &list, double now)
         list.arc(cx, cy, 5.5f, 2.0f, a, 1.5708f, rgb(0x10121a), false);
         tx += ring;
     }
-    text(list, Face::lexend600, toast_, tx, y + 9.0f, fs, toast_done_ ? rgb(0x0f3d24) : rgb(0x10121a), Align::left, 0.0f,
-         17.0f);
+    tx += text(list, Face::lexend600, toast_, tx, y + 9.0f, fs, toast_done_ ? rgb(0x0f3d24) : rgb(0x10121a), Align::left,
+               0.0f, 17.0f);
+    if (undo)
+    {
+        const float px = tx + 10.0f, ph = 24.0f, py = y + (h - ph) * .5f, pw = undo_w - 10.0f;
+        list.rounded_rect({px, py, pw, ph}, ph * .5f, rgb(0x10121a));
+        list.rounded_rect({px + 6.0f, py + 3.0f, 18.0f, 18.0f}, 5.0f, Color{1, 1, 1, .18f});
+        list.bordered_rect({px + 10.0f, py + 7.0f, 10.0f, 10.0f}, 1.0f, Color{0, 0, 0, 0}, 1.6f, rgb(0xee8fd6));
+        text(list, Face::lexend600, tr("Undo"), px + 6.0f + 18.0f + 6.0f, py + 4.0f, 12.0f, Color{1, 1, 1, 1}, Align::left,
+             0.0f, 16.0f);
+    }
 }
 
 void ShelfScreen::set_art_status(const std::string &status, bool running, double now)
@@ -754,6 +768,54 @@ void ShelfScreen::arrange(double now)
     flip_.set(0.0f, now, true);
 }
 
+void ShelfScreen::hide_selected(double now)
+{
+    const Item *cur = model_.item();
+    if (!cur || cur->kind != ItemKind::game)
+        return;
+    // app.js setHidden(): the shelf lands on its neighbour (the next one, else the one before), not the start
+    const auto &items = model_.cur().items;
+    const int k = model_.selected(), n = static_cast<int>(items.size());
+    const std::string next = k + 1 < n ? items[static_cast<std::size_t>(k + 1)].game.id
+                             : k > 0  ? items[static_cast<std::size_t>(k - 1)].game.id
+                                      : std::string();
+    const std::string id = cur->game.id, title = cur->title;
+    settings_.hidden.push_back(id);
+    if (!save_settings(settings_))
+    {
+        settings_.hidden.pop_back();
+        return toast(tr("Could not save the settings"), false, false, now);
+    }
+    // app.js hideGame(): "Hidden: X" with Undo (Square) for 6 s
+    toast(trf("Hidden: %s", title), false, false, now);
+    undo_id_ = id, undo_title_ = title;
+    toast_until_ = now + 6.0;
+    arrange(now);
+    select_game(next);
+}
+
+void ShelfScreen::select_game(const std::string &game_id)
+{
+    if (model_.empty() || game_id.empty())
+        return;
+    const auto &items = model_.cur().items;
+    for (std::size_t i = 0; i < items.size(); ++i)
+        if (items[i].kind == ItemKind::game && items[i].game.id == game_id)
+            model_.go(static_cast<int>(i));
+}
+
+void ShelfScreen::undo_hide(double now)
+{
+    const std::string id = undo_id_, title = undo_title_;
+    undo_id_.clear();
+    settings_.hidden.erase(std::remove(settings_.hidden.begin(), settings_.hidden.end(), id), settings_.hidden.end());
+    if (!save_settings(settings_))
+        return toast(tr("Could not save the settings"), false, false, now);
+    toast(trf("%s is back on the shelf", title), false, true, now);
+    arrange(now);
+    select_game(id);
+}
+
 void ShelfScreen::toggle_favorite(double now)
 {
     const Item *it = model_.item();
@@ -935,7 +997,9 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
         set_flipped(false, now);
         return;
     }
-    // Square: Details (PAD_HINTS)
+    // Square: Details (PAD_HINTS); right after hiding a game, Undo (app.js: X on the pad while undoHide is set)
+    if (in.is_pressed(hui::Action::west) && !undo_id_.empty() && now <= toast_until_)
+        return undo_hide(now);
     if (in.is_pressed(hui::Action::west))
         return open_details(now);
     // Options: a tap opens the menu, a hold opens it on Sort (PAD_HINTS: Menu, hold Sort)
@@ -2421,17 +2485,7 @@ std::vector<ShelfScreen::MenuRow> ShelfScreen::menu_rows() const
 void ShelfScreen::menu_apply(const MenuRow &row, int chip, double now)
 {
     if (row.kind == 7)
-    {
-        const Item *cur = model_.item();
-        if (!cur || cur->kind != ItemKind::game)
-            return;
-        settings_.hidden.push_back(cur->game.id);
-        if (!save_settings(settings_))
-            return toast(tr("Could not save the settings"), false, false, now);
-        toast(trf("%s hidden. Menu > Hidden games brings it back", cur->title), false, true, now);
-        arrange(now);
-        return;
-    }
+        return hide_selected(now);
     if (row.kind == 8)
     {
         // the first chip shows every hidden game again; the others one game each (in the order they were hidden)
