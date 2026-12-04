@@ -42,6 +42,13 @@
 - **No answer on port 6969**: the console is asleep, restarted (the owner must redo the jailbreak), or has a new
   address (DHCP). Ask the owner; do not loop.
 - **FTP "226 File deleted"** on a delete is success.
+- **An emulator can have more than one title id.** ProsperoEden is `PPSA99008`, its rebuild ("Mirror") is
+  `PPSA99016`; the owner's console has only the rebuild, and opening an id that is not installed fails with the PS5's
+  "could not start". Check `/appdb` before trusting an id from PS5-PORT.md §5; `emulator_app(system, installed)` in
+  `src/data/scan.cpp` picks the installed one.
+- **A folder in a listing may be empty.** The listings are one level deep. On the owner's HD every Switch game is an
+  empty folder plus a loose `.nsp` of the same name (the rebuilt Eden wants the files loose). Before relying on a
+  folder, list it (`/api/fs/list?path=<folder>`).
 
 ## GitHub
 

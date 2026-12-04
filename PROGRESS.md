@@ -860,3 +860,29 @@ opencode conseguir continuar trabalhando nesse projeto".
 - **Verified on:** PC only; no app code changed.
 - **Next step:** keep `docs/workflow/` current when a procedure changes; the skill holds only rules, environment
   and state.
+
+## 2026-12-04 — fix — Switch games did not start ("Não foi possível iniciar o jogo")
+
+Owner: "os jogos de switch no vitrine quando tento iniciar mostra que nao foi possivel iniciar o jogo".
+- **Causes**, found by reading the console (read-only: `/appdb`, `/api/fs/list`, `settings.json`):
+  1. The console has ProsperoEden only as **PPSA99016** (its rebuild, "Mirror"). Vitrine always opened PPSA99008,
+     which is not installed. Present since P7; Estante already picks the installed id (`eden_app_id`).
+  2. **My regression from 2b7e827:** every Switch game on the HD is an empty folder plus a loose `.nsp` of the same
+     name in `/mnt/usb0/Emulation/eden/roms`. The merge kept the folder, so the launcher found no file in it, gave up
+     on the direct start and opened PPSA99008 (1).
+- **Done:**
+  - `e0f2e22`: `emulator_app(system, installed)` (PPSA99016 when /appdb lists it, else PPSA99008); the loader sets
+    each emulator game's id from /appdb, and Play uses it.
+  - `aa029b8`: a loose file wins over a same-title folder (Estante's rule). Checked against a fresh read-only listing
+    of the owner's library: only the 8 Switch paths change (folder -> .nsp), every other shelf is identical.
+  - The new Switch ids lose nothing: `settings.json` holds no Switch id, and `/data/vitrine/covers` already has
+    front, back and spine for the .nsp ids (from 0.4.x).
+  - `docs/workflow/pitfalls.md`: two console pitfalls (several title ids per emulator; empty folders in listings).
+- **Tests run:** `make test`: data 244/0 (+6 for the id choice; the merge test now expects the .nsp), shelf 109/0,
+  art 18/0, list-library ok, preview ok. Each commit's tree passed on its own. `make app` builds.
+- **Verified on:** unit tests and the PC library tool. **Not on the console yet.** Unconfirmed: whether the rebuilt
+  Eden opens the game from the `--rom <file>` argument the home-screen launcher passes, or opens on its own library.
+  The direct start also needs the ELF loader (port 9021), which closes on every console restart until the jailbreak
+  is redone; without it Vitrine opens Eden on its library.
+- **Next step:** deploy at the owner's word and start a Switch game; if Eden opens without the game, look at how
+  the rebuild takes a game path.
