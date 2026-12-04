@@ -1107,6 +1107,25 @@ void ShelfScreen::art_arrived(const std::string &game_id, const std::string &pat
         }
         return;
     }
+    if (game_id.size() > 6 && game_id.compare(game_id.size() - 6, 6, "|spine") == 0)
+    {
+        // a spine: the shelf shows it from the next frame (the generated band and title until then)
+        const std::string id = game_id.substr(0, game_id.size() - 6);
+        library_.set_spine(id, path);
+        if (model_.set_spine(id, path))
+        {
+            const auto it = spines_.find(game_id);
+            if (it != spines_.end())
+            {
+                stale_.push_back(std::move(it->second));
+                spines_.erase(it);
+            }
+            art_missing_.erase(std::remove(art_missing_.begin(), art_missing_.end(), game_id), art_missing_.end());
+            loader_.forget(game_id);
+            wish_.clear();
+        }
+        return;
+    }
     library_.set_cover(game_id, path);
     if (model_.set_cover(game_id, path))
     {
@@ -1142,13 +1161,17 @@ void ShelfScreen::update_covers(GlCanvas &canvas, double now)
             continue;
         }
         art_new_.push_back(c->key);
-        art_[c->key] = std::move(c);
+        const bool spine = c->key.size() > 6 && c->key.compare(c->key.size() - 6, 6, "|spine") == 0;
+        (spine ? spines_ : art_)[c->key] = std::move(c);
     }
-    // The wish list: real covers of the cases in view, nearest the selection first.
+    // The wish list: real covers of the cases in view, nearest the selection first, each case's spine picture
+    // (setup.css .spine-img) after its front.
     const auto &shelf = model_.cur();
     const int sel = model_.selected(), n = static_cast<int>(shelf.items.size());
     std::vector<CoverRequest> wish;
     std::string sig;
+    auto missing = [&](const std::string &key)
+    { return std::find(art_missing_.begin(), art_missing_.end(), key) != art_missing_.end(); };
     for (int d = 0; d <= kWindow - 2; ++d)
         for (int i : {sel - d, sel + d})
         {
@@ -1156,15 +1179,22 @@ void ShelfScreen::update_covers(GlCanvas &canvas, double now)
                 continue;
             const Item &it = shelf.items[static_cast<std::size_t>(i)];
             const auto &g = it.game;
-            if (it.kind != ItemKind::game || g.cover_front.empty() || art_.count(g.id) ||
-                std::find(art_missing_.begin(), art_missing_.end(), g.id) != art_missing_.end())
+            if (it.kind != ItemKind::game)
                 continue;
-            const auto spec = data::cover_spec(data::style(it.system), 360);
-            wish.push_back({g.id, g.cover_front, it.system, g.cover_square, spec.width, spec.height, g.cover_fallback,
-                            g.fallback_square});
-            sig += g.id;
-            if (d == 0)
-                break;
+            if (!g.cover_front.empty() && !art_.count(g.id) && !missing(g.id))
+            {
+                const auto spec = data::cover_spec(data::style(it.system), 360);
+                wish.push_back({g.id, g.cover_front, it.system, g.cover_square, spec.width, spec.height,
+                                g.cover_fallback, g.fallback_square});
+                sig += g.id;
+            }
+            if (const std::string key = g.id + "|spine"; !g.cover_spine.empty() && !spines_.count(key) && !missing(key))
+            {
+                CoverRequest r{key, g.cover_spine, it.system, false, kSpineW, kSpineH, std::string(), false};
+                r.spine = true;
+                wish.push_back(std::move(r));
+                sig += key;
+            }
         }
     // The selected game's real back (app.js ensureBack(onlyReal)): asked once its case has landed (380 ms, landSel),
     // so Triangle shows it straight away, and while it is flipped or in Inspect. It goes right after the selected
@@ -1190,17 +1220,22 @@ void ShelfScreen::update_covers(GlCanvas &canvas, double now)
         wish_ = sig;
         loader_.want(std::move(wish));
     }
-    // Memory: keep the pictures nearest the selection (a back counts at its game's place: covers_to_drop).
-    if (art_.size() > kMaxCovers)
+    // Memory: keep the pictures nearest the selection (a back counts at its game's place: covers_to_drop); spines
+    // (123 KB each) have a budget of their own.
+    for (auto *held_map : {&art_, &spines_})
     {
+        auto &map = *held_map;
+        const std::size_t keep = held_map == &art_ ? kMaxCovers : kMaxSpines;
+        if (map.size() <= keep)
+            continue;
         std::vector<std::string> held;
-        held.reserve(art_.size());
-        for (const auto &[key, px] : art_)
+        held.reserve(map.size());
+        for (const auto &[key, px] : map)
             held.push_back(key);
-        for (const auto &key : covers_to_drop(held, shelf, sel, kMaxCovers))
+        for (const auto &key : covers_to_drop(held, shelf, sel, keep))
         {
-            canvas.invalidate(art_[key]->pixels.data());
-            art_.erase(key);
+            canvas.invalidate(map[key]->pixels.data());
+            map.erase(key);
             loader_.forget(key);
         }
     }
@@ -1482,6 +1517,27 @@ void ShelfScreen::draw_cases(GlCanvas &canvas, double now)
     std::vector<float> rows(slots_.size(), -1.0f);
     std::vector<float> tile_of(slots_.size(), 0.0f);
     const UiFont title_face = app::face(Face::lexend600);
+    // Real spine pictures (setup.css .spine-img: object-fit fill over the whole side, no band or title on top), as
+    // textures before the atlas pass starts
+    std::vector<std::uint32_t> spine_tex(slots_.size(), 0);
+    for (int i : drawn)
+    {
+        const Item &item = shelf.items[static_cast<std::size_t>(i)];
+        if (item.kind != ItemKind::game)
+            continue;
+        const std::string key = item.game.id + "|spine";
+        const auto sp = spines_.find(key);
+        if (sp == spines_.end())
+            continue;
+        auto &c = *sp->second;
+        if (const auto fresh = std::find(art_new_.begin(), art_new_.end(), key); fresh != art_new_.end())
+        {
+            canvas.invalidate(c.pixels.data());
+            art_new_.erase(fresh);
+        }
+        spine_tex[static_cast<std::size_t>(i)] =
+            canvas.texture_for(c.pixels.data(), static_cast<unsigned>(c.width), static_cast<unsigned>(c.height));
+    }
     canvas.begin_spine();
     {
         DrawList &sl = canvas.list();
@@ -1499,6 +1555,12 @@ void ShelfScreen::draw_cases(GlCanvas &canvas, double now)
             const float y0 = next_row;
             next_row += R;
             rows[static_cast<std::size_t>(i)] = y0;
+            if (const std::uint32_t tex = spine_tex[static_cast<std::size_t>(i)])
+            {
+                sl.image(tex, {0, y0, L, R}, hui::gfx::kFullUv, Color{1, 1, 1, 1});
+                tile_of[static_cast<std::size_t>(i)] = -1.0f; // the picture carries its own band
+                continue;
+            }
             sl.push_clip({0, y0, L, R});
             sl.rounded_rect({0, y0, L, R}, 0, plastic);
             // .spine-title: 600, bd*.46, --spine-ink, nowrap, ellipsis, max-height 88 %, top to bottom after the band

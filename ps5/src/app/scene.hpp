@@ -220,5 +220,9 @@ class ShelfScreen
     int covers_pending_ = 0;
     // Decoded covers kept (0.5-0.8 MB each at 360 px wide, plus the same again as a GPU texture); Estante keeps ~24.
     static constexpr std::size_t kMaxCovers = 32;
+    // Spine pictures, turned into the spine atlas's row layout (kSpineW along the spine, kSpineH across it).
+    std::unordered_map<std::string, std::unique_ptr<CoverPixels>> spines_;
+    static constexpr std::size_t kMaxSpines = 40;
+    static constexpr int kSpineW = 640, kSpineH = 48;
 };
 } // namespace boxshelf::app

@@ -102,6 +102,11 @@ std::string downloaded_back_path(const std::string &game_id)
     return storage_root() + "/covers/" + data::cover_key(game_id) + "-back.jpg";
 }
 
+std::string downloaded_spine_path(const std::string &game_id)
+{
+    return storage_root() + "/covers/" + data::cover_key(game_id) + "-spine.jpg";
+}
+
 bool back_source(std::string_view key)
 {
     return key == "gc" || key == "wii" || key == "sw" || key == "n3ds";
@@ -166,8 +171,11 @@ void apply_downloaded_art(std::vector<data::Game> &games)
     for (auto &g : games)
     {
         const std::string front = downloaded_cover_path(g.id), back = downloaded_back_path(g.id);
-        if (g.cover_back.empty() && present(back))
+        const std::string spine = downloaded_spine_path(g.id);
+        if (g.cover_back.rfind("/data/boxshelf/covers/", 0) != 0 && present(back))
             g.cover_back = back;
+        if (present(spine))
+            g.cover_spine = spine;
         if (g.cover_front.rfind("/data/boxshelf/covers/", 0) != 0 && present(front))
         {
             if (!g.cover_front.empty() && g.cover_front != front)
@@ -211,8 +219,11 @@ std::vector<ArtJob> art_jobs(const std::vector<data::Game> &games, bool everythi
         j.front = everything ? !own : !own && !exists(downloaded_cover_path(g.id));
         const bool back_here = !g.cover_back.empty() && g.cover_back != downloaded_back_path(g.id);
         j.back = backs && (back_source(key) || launchbox) && !back_here && (everything || !exists(downloaded_back_path(g.id)));
+        const bool spine_here = !g.cover_spine.empty() && g.cover_spine != downloaded_spine_path(g.id);
+        j.spine = backs && (back_source(key) || launchbox || g.system == data::System::wiiu) && !spine_here &&
+                  (everything || !exists(downloaded_spine_path(g.id)));
         j.info = launchbox && (everything || !g.info.known);
-        if (j.front || j.back || j.info)
+        if (j.front || j.back || j.spine || j.info)
             jobs.push_back(std::move(j));
     }
     return jobs;
@@ -298,7 +309,7 @@ bool ArtFetcher::launchbox_ready(const std::vector<std::string> &systems)
     {
         if (lb_.count(k) || data::launchbox_platform(k).empty())
             continue;
-        const std::string cache = storage_root() + "/launchbox2-" + k + ".tsv"; // 2: "best|next" pictures
+        const std::string cache = storage_root() + "/launchbox3-" + k + ".tsv"; // 3: + spine and full wrap
         if (fresh(cache, kLaunchBoxDays))
         {
             lb_[k] = data::lb_from_tsv(read_text(cache));
@@ -335,7 +346,10 @@ bool ArtFetcher::launchbox_ready(const std::vector<std::string> &systems)
     for (const auto &k : missing)
     {
         auto &list = read[std::string(data::launchbox_platform(k))];
-        write_atomic(storage_root() + "/launchbox2-" + k + ".tsv", data::lb_to_tsv(list));
+        write_atomic(storage_root() + "/launchbox3-" + k + ".tsv", data::lb_to_tsv(list));
+        // the previous format's cache (no spines) is emptied: the store has no delete, and it held ~24 MB
+        if (store_stat(storage_root() + "/launchbox2-" + k + ".tsv"))
+            write_atomic(storage_root() + "/launchbox2-" + k + ".tsv", std::string());
         hui::sys::log("[BOXSHELF] art: LaunchBox %s: %zu games", k.c_str(), list.size());
         lb_[k] = std::move(list);
     }
@@ -368,11 +382,40 @@ std::vector<std::string> split_bar(const std::string &files)
 }
 } // namespace
 
-bool ArtFetcher::fetch_back(const ArtJob &job)
+namespace
 {
-    // GameTDB's full cover scan (back | spine | front), the back cut by the spine's folds (Boxshelf's cutBack). The
-    // case shapes are main.js CASE: front width and spine thickness relative to the height.
-    float front = .711f, spine = .074f;
+// main.js CASE: the front's width and the spine's thickness, relative to the height, per system (for the folds)
+std::pair<float, float> case_shape(const std::string &system)
+{
+    if (system == "wiiu")
+        return {.711f, .058f};
+    if (system == "ps3" || system == "ps4" || system == "ps5")
+        return {.789f, .07f};
+    if (system == "sw" || system == "sw2")
+        return {.618f, .059f};
+    if (system == "psp")
+        return {.578f, .078f};
+    if (system == "n3ds")
+        return {1.127f, .112f};
+    return {.711f, .074f}; // gc, wii, ps2, x360 (and the rest)
+}
+} // namespace
+
+std::pair<bool, bool> ArtFetcher::fetch_extras(const ArtJob &job)
+{
+    bool got_back = !job.back, got_spine = !job.spine;
+    auto publish = [&](const std::string &path, const std::string &jpeg, const char *suffix)
+    {
+        if (!write_atomic(path, jpeg))
+            return false;
+        pthread_mutex_lock(&lock_);
+        done_.emplace_back(job.id + suffix, path);
+        pthread_mutex_unlock(&lock_);
+        return true;
+    };
+    // GameTDB's full cover scan (back | spine | front): one download, the back and the spine cut out by the spine's
+    // folds (Boxshelf's cutBack / cutSpine; covers.js gametdbSpine for GameCube / Wii)
+    const auto [front, spine] = case_shape(job.system);
     std::vector<std::string> urls;
     if ((job.system == "gc" || job.system == "wii") && job.disc_id.size() == 6)
     {
@@ -388,50 +431,58 @@ bool ArtFetcher::fetch_back(const ArtJob &job)
     }
     else if ((job.system == "sw" || job.system == "n3ds") && gametdb_ready(job.system))
     {
-        if (job.system == "sw")
-            front = .618f, spine = .059f;
-        else
-            front = 1.127f, spine = .112f;
         for (const auto &[k, db] : tdb_)
             if (k == job.system)
                 urls = data::gametdb_full_urls(db, job.system, job.title);
     }
     for (const auto &url : urls)
     {
-        std::string body, error, jpeg;
+        if (got_back && got_spine)
+            break;
+        std::string body, error, back_jpeg, spine_jpeg;
         long status = 0;
         if (!net::https_get(url, body, 12u << 20, &status, &error, 60000))
             continue;
-        if (!art_back_to_jpeg(reinterpret_cast<const unsigned char *>(body.data()), body.size(), front, spine, 1200,
-                              append_jpeg, &jpeg))
-            continue;
-        const std::string path = downloaded_back_path(job.id);
-        if (!write_atomic(path, jpeg))
-            return false;
-        pthread_mutex_lock(&lock_);
-        done_.emplace_back(job.id + "|back", path);
-        pthread_mutex_unlock(&lock_);
-        return true;
+        const int cut = art_wrap_to_jpeg(reinterpret_cast<const unsigned char *>(body.data()), body.size(), front, spine,
+                                         1200, got_back ? nullptr : append_jpeg, &back_jpeg, 1024,
+                                         got_spine ? nullptr : append_jpeg, &spine_jpeg);
+        if ((cut & 1) && !got_back)
+            got_back = publish(downloaded_back_path(job.id), back_jpeg, "|back");
+        if ((cut & 2) && !got_spine)
+            got_spine = publish(downloaded_spine_path(job.id), spine_jpeg, "|spine");
     }
+    const data::LbGame *lb = (got_back && got_spine) ? nullptr : launchbox_game(job);
     // LaunchBox's Box - Back (English-only regions first, as covers.js does)
-    const data::LbGame *lb = launchbox_game(job);
-    for (const std::string &file : lb ? split_bar(lb->back) : std::vector<std::string>{})
+    for (const std::string &file : lb && !got_back ? split_bar(lb->back) : std::vector<std::string>{})
     {
         std::string body, error, jpeg;
         long status = 0;
         if (net::https_get(data::launchbox_image_url(file), body, 12u << 20, &status, &error, 60000) &&
             art_shrink_to_jpeg(reinterpret_cast<const unsigned char *>(body.data()), body.size(), 1200, append_jpeg, &jpeg))
         {
-            const std::string path = downloaded_back_path(job.id);
-            if (!write_atomic(path, jpeg))
-                return false;
-            pthread_mutex_lock(&lock_);
-            done_.emplace_back(job.id + "|back", path);
-            pthread_mutex_unlock(&lock_);
-            return true;
+            got_back = publish(downloaded_back_path(job.id), jpeg, "|back");
+            break;
         }
     }
-    return false;
+    // LaunchBox's Box - Spine, else the spine cut out of its Box - Full wrap (covers.js wrapSpine)
+    if (lb && !got_spine && !lb->spine.empty())
+    {
+        std::string body, error, jpeg;
+        long status = 0;
+        if (net::https_get(data::launchbox_image_url(lb->spine), body, 12u << 20, &status, &error, 60000) &&
+            art_spine_to_jpeg(reinterpret_cast<const unsigned char *>(body.data()), body.size(), 1024, append_jpeg, &jpeg))
+            got_spine = publish(downloaded_spine_path(job.id), jpeg, "|spine");
+    }
+    if (lb && !got_spine && !lb->full.empty())
+    {
+        std::string body, error, jpeg;
+        long status = 0;
+        if (net::https_get(data::launchbox_image_url(lb->full), body, 12u << 20, &status, &error, 60000) &&
+            (art_wrap_to_jpeg(reinterpret_cast<const unsigned char *>(body.data()), body.size(), front, spine, 0, nullptr,
+                              nullptr, 1024, append_jpeg, &jpeg) & 2))
+            got_spine = publish(downloaded_spine_path(job.id), jpeg, "|spine");
+    }
+    return {job.back && got_back, job.spine && got_spine};
 }
 
 std::vector<std::pair<std::string, std::string>> ArtFetcher::take()
@@ -664,7 +715,9 @@ void ArtFetcher::work()
             j.front = false;
         if (j.back && missed(data::cover_key(j.id) + "-back"))
             j.back = false;
-        if (j.front || j.back)
+        if (j.spine && missed(data::cover_key(j.id) + "-spine"))
+            j.spine = false;
+        if (j.front || j.back || j.spine)
             jobs.push_back(std::move(j));
     }
     hui::sys::log("[BOXSHELF] art: %zu games to look for (%zu skipped, not found this week)", jobs.size(),
@@ -752,18 +805,25 @@ void ArtFetcher::work()
         pthread_mutex_unlock(&lock_);
         const bool uses_libretro = !data::libretro_system(job.system).empty();
         const bool uses_tdb = !data::gametdb_art(job.system).empty();
-        if (uses_libretro && !lists.count(job.system))
+        if (job.front && uses_libretro && !lists.count(job.system)) // only a front is looked for there
             lists[job.system] = libretro_names(job.system);
-        if (job.back)
+        if (job.back || job.spine)
         {
-            if (fetch_back(job))
-                ++found;
-            else
+            const auto [back, spine] = fetch_extras(job);
+            found += back + spine;
+            const bool answered = job.system == "gc" || job.system == "wii" || lb_.count(job.system) ||
+                                  (!data::gametdb_art(job.system).empty() && gametdb_ready(job.system));
+            if (job.back && !back)
             {
                 hui::sys::log("[BOXSHELF] art: no back for %s (%s)", job.title.c_str(), job.system.c_str());
-                if (job.system == "gc" || job.system == "wii" || lb_.count(job.system) ||
-                    (!data::gametdb_art(job.system).empty() && gametdb_ready(job.system)))
+                if (answered)
                     misses[data::cover_key(job.id) + "-back"] = now; // only when a source answered
+            }
+            if (job.spine && !spine)
+            {
+                hui::sys::log("[BOXSHELF] art: no spine for %s (%s)", job.title.c_str(), job.system.c_str());
+                if (answered)
+                    misses[data::cover_key(job.id) + "-spine"] = now;
             }
         }
         if (job.front && fetch_one(job, lists[job.system]))
@@ -778,7 +838,7 @@ void ArtFetcher::work()
             if (sources_up && tdb_up)
                 misses[data::cover_key(job.id)] = now;
         }
-        if (job.front || job.back)
+        if (job.front || job.back || job.spine)
             usleep(100000); // gentle with the free services
     }
     if (info_changed)

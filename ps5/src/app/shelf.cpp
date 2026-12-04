@@ -304,6 +304,16 @@ bool ShelfModel::set_back(const std::string &game_id, const std::string &path)
     return found;
 }
 
+bool ShelfModel::set_spine(const std::string &game_id, const std::string &path)
+{
+    bool found = false;
+    for (auto &s : shelves_)
+        for (auto &it : s.items)
+            if (it.kind == ItemKind::game && it.game.id == game_id)
+                it.game.cover_spine = path, found = true;
+    return found;
+}
+
 const Item *ShelfModel::find(const std::string &game_id) const
 {
     for (const auto &s : shelves_)

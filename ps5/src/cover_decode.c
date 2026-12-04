@@ -75,15 +75,15 @@ int decode_cover(const unsigned char* bytes,size_t length,uint32_t* pixels,unsig
 }
 // Fills dw x dh pixels with the picture scaled to cover the whole rectangle (centre crop, box filtered). Used for
 // the portrait cases of the GPU cover flow.
-static int rect_decode(const unsigned char* bytes,size_t length,uint32_t* pixels,unsigned dw,unsigned dh,size_t max_length,unsigned max_dst,int max_src) {
+static int rect_decode(const unsigned char* bytes,size_t length,uint32_t* pixels,unsigned dw,unsigned dh,size_t max_length,unsigned max_dst,int max_src,int stretch) {
  int w=0,h=0,channels=0;
  if(!bytes||!pixels||length==0||length>max_length||dw==0||dh==0||dw>max_dst||dh>max_dst)return 0;
  if(!stbi_info_from_memory(bytes,(int)length,&w,&h,&channels)||w<=0||h<=0||w>max_src||h>max_src)return 0;
  unsigned char* rgba=stbi_load_from_memory(bytes,(int)length,&w,&h,&channels,4);
  if(!rgba)return 0;
- // Source window with the destination's aspect ratio, centred.
+ // Source window with the destination's aspect ratio, centred (all of it when stretched).
  double sw=w,sh=h;
- if((double)w*dh>(double)h*dw)sw=(double)h*dw/dh;else sh=(double)w*dh/dw;
+ if(stretch){}else if((double)w*dh>(double)h*dw)sw=(double)h*dw/dh;else sh=(double)w*dh/dw;
  double ox=((double)w-sw)/2.0,oy=((double)h-sh)/2.0;
  for(unsigned y=0;y<dh;y++){
   unsigned y0=(unsigned)(oy+sh*y/dh),y1=(unsigned)(oy+sh*(y+1)/dh);if(y1<=y0)y1=y0+1;if(y1>(unsigned)h)y1=(unsigned)h;
@@ -102,11 +102,15 @@ static int rect_decode(const unsigned char* bytes,size_t length,uint32_t* pixels
  stbi_image_free(rgba);return 1;
 }
 int decode_cover_rect(const unsigned char* bytes,size_t length,uint32_t* pixels,unsigned dw,unsigned dh) {
- return rect_decode(bytes,length,pixels,dw,dh,12u*1024u*1024u,1024,2400);
+ return rect_decode(bytes,length,pixels,dw,dh,12u*1024u*1024u,1024,2400,0);
+}
+// The whole picture stretched to dw x dh (CSS object-fit: fill): a spine keeps its logo and its ends.
+int decode_cover_fill(const unsigned char* bytes,size_t length,uint32_t* pixels,unsigned dw,unsigned dh) {
+ return rect_decode(bytes,length,pixels,dw,dh,12u*1024u*1024u,1024,2400,1);
 }
 // The console keeps a 3840 x 2160 PNG of each game's key art (up to ~16 MB). This reads one and reduces it to the
 // wide picture of the game page: up to 32 MB in, 4096 pixels a side, 2048 out. Memory while it runs is about
 // 4.5 bytes a source pixel on top of the file (75 MB for 4K), so it must run one at a time.
 int decode_cover_rect_large(const unsigned char* bytes,size_t length,uint32_t* pixels,unsigned dw,unsigned dh) {
- return rect_decode(bytes,length,pixels,dw,dh,32u*1024u*1024u,2048,4096);
+ return rect_decode(bytes,length,pixels,dw,dh,32u*1024u*1024u,2048,4096,0);
 }

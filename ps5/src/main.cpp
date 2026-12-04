@@ -68,7 +68,7 @@ void draw(boxshelf::GlCanvas &canvas) noexcept
         // Box art from the sources Boxshelf uses, downloaded in the background; covers appear as they land.
         if (!screen.settings().backs)
             for (auto &j : jobs)
-                j.back = false;
+                j.back = j.spine = false;
         art.start(std::move(jobs));
     }
     else if (screen.model().empty())

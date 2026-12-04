@@ -24,6 +24,13 @@ build/tests/test_data
 clang++-18 -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
   tests/test_shelf.cpp src/app/shelf.cpp src/app/i18n.cpp src/app/settings.cpp src/data/*.cpp build/tests/cjson.o -o build/tests/test_shelf
 build/tests/test_shelf
+# Box art cuts (back and spine from a full cover scan) and the spine atlas layout. stb_image_write shifts its JPEG bit
+# buffer past int's sign bit (harmless): that one check is off for it.
+clang-18 -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -c src/art_codec.c -o build/tests/art_codec.o
+clang-18 -O1 -g -fsanitize=address,undefined -c src/cover_decode.c -o build/tests/cover_decode.o
+clang++-18 -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
+  tests/test_art.cpp build/tests/art_codec.o build/tests/cover_decode.o -o build/tests/test_art
+build/tests/test_art
 # The library tool over a made-up listings folder (same layout fetch-listings.py writes).
 make --no-print-directory -s library-tool
 fx=build/tests/listings

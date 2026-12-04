@@ -260,6 +260,9 @@ boxshelf::app::ShelfModel real_library(const std::string &dir)
             std::fclose(f), g.cover_back = back;
         else if (f)
             std::fclose(f);
+        const std::string spine = boxshelf::app::downloaded_spine_path(g.id);
+        if (FILE *f = std::fopen(spine.c_str(), "rb"))
+            std::fclose(f), g.cover_spine = spine;
         if (FILE *f = std::fopen(local.c_str(), "rb"))
         {
             std::fclose(f);

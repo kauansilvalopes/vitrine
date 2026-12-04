@@ -1,6 +1,7 @@
 // Boxshelf PS5 - runs the app's own art fetcher (src/app/art_fetcher.cpp) on the PC, end to end: real downloads,
 // the same matching, shrinking and cache files, into $BOXSHELF_DOWNLOAD0 (default .local/download0).
-// usage: art-fetch-host <library.json from list-library --json> [systems]   SPDX-License-Identifier: GPL-3.0-or-later
+// usage: art-fetch-host <library.json from list-library --json> [systems|all] [parts: front,back,spine,info]
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/art_fetcher.hpp"
 #include "cJSON.h"
 #include "data/art_match.hpp"
@@ -20,13 +21,19 @@ int main(int argc, char **argv)
     std::ifstream f(argv[1]);
     std::stringstream s;
     s << f.rdbuf();
-    std::set<std::string> only;
-    if (argc > 2)
+    auto split = [](const char *text)
     {
-        std::stringstream list(argv[2]);
+        std::set<std::string> out;
+        std::stringstream list(text);
         for (std::string k; std::getline(list, k, ',');)
-            only.insert(k);
-    }
+            out.insert(k);
+        return out;
+    };
+    std::set<std::string> only = argc > 2 ? split(argv[2]) : std::set<std::string>{}, parts;
+    only.erase("all");
+    if (argc > 3)
+        parts = split(argv[3]);
+    auto want = [&](const char *part) { return parts.empty() || parts.count(part); };
     std::vector<boxshelf::app::ArtJob> jobs;
     std::set<std::string> seen;
     cJSON *root = cJSON_Parse(s.str().c_str());
@@ -45,9 +52,13 @@ int main(int argc, char **argv)
             continue;
         seen.insert(id);
         boxshelf::app::ArtJob job{id, sys, str("title"), str("region"), str("disc_id")};
-        job.back = boxshelf::app::back_source(sys) || !boxshelf::data::launchbox_platform(sys).empty();
-        job.info = !boxshelf::data::launchbox_platform(sys).empty();
-        jobs.push_back(std::move(job));
+        const bool backs = boxshelf::app::back_source(sys) || !boxshelf::data::launchbox_platform(sys).empty();
+        job.front = want("front");
+        job.back = backs && want("back");
+        job.spine = (backs || sys == "wiiu") && want("spine");
+        job.info = !boxshelf::data::launchbox_platform(sys).empty() && want("info");
+        if (job.front || job.back || job.spine || job.info)
+            jobs.push_back(std::move(job));
     }
     cJSON_Delete(root);
     std::printf("%zu jobs\n", jobs.size());

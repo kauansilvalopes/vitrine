@@ -22,10 +22,13 @@ struct LbGame
     // image file names (images.launchbox-app.com/<file>): the best two, "best|next" (the next is tried when the best
     // cannot be used, e.g. a 13-megapixel scan too big for the app's memory)
     std::string front, back;
+    // the best Box - Spine scan, and the best Box - Full wrap (back | spine | front, its spine cut out when there is
+    // no spine scan: covers.js wrapSpine)
+    std::string spine, full;
     std::string year, genres, developer, publisher, players, rating, esrb, overview;
     bool coop = false;
     int front_rank = 1 << 20, back_rank = 1 << 20; // internal: the best pictures seen so far
-    int front_rank2 = 1 << 20, back_rank2 = 1 << 20;
+    int front_rank2 = 1 << 20, back_rank2 = 1 << 20, spine_rank = 1 << 20, full_rank = 1 << 20;
     std::string front2, back2;
 };
 

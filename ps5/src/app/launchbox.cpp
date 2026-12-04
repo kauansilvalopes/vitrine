@@ -324,6 +324,15 @@ void LaunchBoxReader::block(std::string_view text, bool image)
         else if (rank < g.back_rank2)
             g.back_rank2 = rank, g.back2 = file;
     }
+    else if (type == "Box - Spine" || type == "Box - Full")
+    {
+        // spines go with the front (the same box's spine: North American first)
+        const int r = rank_of(kFrontRegions, region), rank = r < 0 ? 99 : r;
+        if (type == "Box - Spine" && rank < g.spine_rank)
+            g.spine_rank = rank, g.spine = file;
+        else if (type == "Box - Full" && rank < g.full_rank)
+            g.full_rank = rank, g.full = file;
+    }
 }
 
 std::map<std::string, std::vector<LbGame>> LaunchBoxReader::take()
@@ -363,7 +372,8 @@ std::string lb_to_tsv(const std::vector<LbGame> &games)
     {
         const std::string fields[] = {g.id,       g.name,      g.front,   g.back,   g.year,
                                       g.genres,   g.developer, g.publisher, g.players, g.rating,
-                                      g.esrb,     g.coop ? "1" : "0", g.overview};
+                                      g.esrb,     g.coop ? "1" : "0", g.overview, g.spine,
+                                      g.full};
         for (std::size_t i = 0; i < std::size(fields); ++i)
             out += (i ? "\t" : "") + clean(fields[i]);
         out += '\n';
@@ -404,6 +414,8 @@ std::vector<LbGame> lb_from_tsv(std::string_view text)
             else
                 ov += f[12][i];
         g.overview = std::move(ov);
+        if (f.size() >= 15)
+            g.spine = f[13], g.full = f[14];
         g.norm = art_norm(g.name);
         out.push_back(std::move(g));
     }

@@ -246,6 +246,27 @@ void CoverLoader::work()
             got = fetch(req.fallback, bytes, 12u << 20);
             req.square = req.fallback_square;
         }
+        if (req.spine)
+        {
+            // decoded upright (height x width), stretched whole (setup.css:475 .spine-img{object-fit:fill}: a spine
+            // narrower than the case's keeps its logo and both ends), then turned into the atlas's row layout
+            std::vector<std::uint32_t> up(static_cast<std::size_t>(req.width) * static_cast<std::size_t>(req.height));
+            if (got && decode_cover_fill(reinterpret_cast<const unsigned char *>(bytes.data()), bytes.size(), up.data(),
+                                         static_cast<unsigned>(req.height), static_cast<unsigned>(req.width)))
+            {
+                result->pixels.resize(up.size());
+                turn_spine(up.data(), req.height, req.width, result->pixels.data());
+            }
+            else
+            {
+                result->failed = true;
+                hui::sys::log("[BOXSHELF] spine failed: %s", req.path.c_str());
+            }
+            pthread_mutex_lock(&lock_);
+            done_.push_back(std::move(result));
+            pthread_mutex_unlock(&lock_);
+            continue;
+        }
         int ix, iy, iw, ih;
         frame_inner(req.system, req.width, req.height, ix, iy, iw, ih);
         std::vector<std::uint32_t> art(static_cast<std::size_t>(iw) * static_cast<std::size_t>(ih));

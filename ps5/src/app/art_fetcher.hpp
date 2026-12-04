@@ -23,6 +23,7 @@ struct ArtJob
     bool front = true; // look for the front
     bool info = false; // look up the game's info (LaunchBox)
     bool back = false; // look for the back (cut from GameTDB's full cover: GameCube, Wii, Switch, 3DS)
+    bool spine = false; // look for the spine (covers.js: LaunchBox Box - Spine, a full wrap's spine cut out)
 };
 
 // The app's writable storage: /download0 on the console; $BOXSHELF_DOWNLOAD0 (a PC folder) for tests.
@@ -30,11 +31,12 @@ std::string storage_root();
 // Where a game's downloaded cover lives (it may not exist yet).
 std::string downloaded_cover_path(const std::string &game_id);
 std::string downloaded_back_path(const std::string &game_id);
+std::string downloaded_spine_path(const std::string &game_id);
 // True for the systems whose backs the fetcher can cut from a full cover scan.
 bool back_source(std::string_view system_key);
 // The work for these games. everything: fetch again even what is already here (Settings: Download all again);
 // otherwise only what is missing (the front when there is no Boxshelf cover, the back when there is no back art).
-// backs: also the backs (Settings → Box art backs).
+// backs: also the backs and spines (Menu → Box backs).
 std::vector<ArtJob> art_jobs(const std::vector<data::Game> &games, bool everything, bool backs = true);
 // Points games at the art already downloaded for them (fronts, and backs when they have none).
 void apply_downloaded_art(std::vector<data::Game> &games);
@@ -53,7 +55,8 @@ class ArtFetcher
     // Settings: a new run (games not found this week are asked again). False while a run is still going.
     bool restart(std::vector<ArtJob> jobs);
     bool running();
-    // Covers that arrived since the last call: (game id, local path); a back's id ends in "|back".
+    // Covers that arrived since the last call: (game id, local path); a back's id ends in "|back", a spine's in
+    // "|spine".
     std::vector<std::pair<std::string, std::string>> take();
     // "Box art 12 / 60" while it works, "" when idle or done.
     std::string status();
@@ -62,7 +65,8 @@ class ArtFetcher
     static void *run(void *self);
     void work();
     bool fetch_one(const ArtJob &job, const std::vector<std::string> &libretro_names);
-    bool fetch_back(const ArtJob &job);
+    // The back and / or the spine the job wants: (back found, spine found)
+    std::pair<bool, bool> fetch_extras(const ArtJob &job);
     void launch();
     std::vector<std::string> libretro_names(const std::string &system);
     bool gametdb_ready(const std::string &system); // loads (or downloads, weekly) the title database into tdb_

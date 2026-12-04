@@ -22,7 +22,21 @@ struct CoverRequest
     int width = 0, height = 0;
     std::string fallback; // tried when `path` cannot be read
     bool fallback_square = false;
+    // A spine picture (setup.css .spine-img, object-fit: fill): no frame, turned a quarter so its top runs along
+    // the row (x) and its front edge is the row's top (y), as the spine atlas lays a spine out. width x height is
+    // the turned size.
+    bool spine = false;
 };
+
+// Turns a spine picture (w x h, top row first) into the spine atlas's layout: out is h x w, out(x, y) =
+// in(w - 1 - y, x) (the picture's top along x, its right edge, the front, at y = 0). Pure: tested on the PC.
+inline void turn_spine(const std::uint32_t *in, int w, int h, std::uint32_t *out)
+{
+    for (int y = 0; y < w; ++y)
+        for (int x = 0; x < h; ++x)
+            out[static_cast<std::size_t>(y) * static_cast<std::size_t>(h) + static_cast<std::size_t>(x)] =
+                in[static_cast<std::size_t>(x) * static_cast<std::size_t>(w) + static_cast<std::size_t>(w - 1 - y)];
+}
 
 struct CoverPixels
 {

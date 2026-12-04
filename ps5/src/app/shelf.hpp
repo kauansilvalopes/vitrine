@@ -90,6 +90,8 @@ class ShelfModel
     bool set_cover(const std::string &game_id, const std::string &path);
     // A game's new back art (cut from a full cover scan). False if not found.
     bool set_back(const std::string &game_id, const std::string &path);
+    // A game's new spine art (a spine scan, or cut from a full cover scan). False if not found.
+    bool set_spine(const std::string &game_id, const std::string &path);
     // The game item with this id on any shelf, or null.
     const Item *find(const std::string &game_id) const;
     // Puts a game on another shelf (made when missing, in the shelves' order; a shelf left empty goes). The view

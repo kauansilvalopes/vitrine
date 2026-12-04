@@ -15,6 +15,15 @@ int art_shrink_to_jpeg(const unsigned char *bytes, size_t length, int max_side,
  * art_shrink_to_jpeg. 0 when the picture is not such a wrap. */
 int art_back_to_jpeg(const unsigned char *bytes, size_t length, float front, float spine, int max_side,
                      void (*write)(void *user, void *data, int size), void *user);
+/* A spine scan, as art_shrink_to_jpeg, only when it stands upright and narrow (width <= height / 4). */
+int art_spine_to_jpeg(const unsigned char *bytes, size_t length, int max_side,
+                      void (*write)(void *user, void *data, int size), void *user);
+/* Both parts of a wrap from one decode: the back (as art_back_to_jpeg, long side <= back_side) and the spine strip
+ * between the folds (img-tools.js spine(), the default part: just inside both folds, long side <= spine_side). A
+ * null writer skips that part. Returns a mask: 1 the back was written, 2 the spine. */
+int art_wrap_to_jpeg(const unsigned char *bytes, size_t length, float front, float spine, int back_side,
+                     void (*write_back)(void *user, void *data, int size), void *back_user, int spine_side,
+                     void (*write_spine)(void *user, void *data, int size), void *spine_user);
 #ifdef __cplusplus
 }
 #endif

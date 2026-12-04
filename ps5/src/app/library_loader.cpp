@@ -211,6 +211,8 @@ void LibraryLoader::work()
         const std::string local = downloaded_cover_path(g.id), back = downloaded_back_path(g.id);
         if (g.cover_back.rfind("/data/boxshelf/covers/", 0) != 0 && store_stat(back, &size) && size > 0)
             g.cover_back = back;
+        if (const std::string spine = downloaded_spine_path(g.id); store_stat(spine, &size) && size > 0)
+            g.cover_spine = spine;
         if (!own && store_stat(local, &size) && size > 0)
         {
             if (!g.cover_front.empty())
