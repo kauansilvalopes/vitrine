@@ -831,3 +831,32 @@ SHA-256 2c6db5e7c2868420001d680094b910970a77e78a2f94fa96d552e5c4074187f7.
 - **Catalog:** PR darkxex/ps5-homebrew-catalog#1626 "Vitrine (PPSA99850) ps5-v0.5.0", `apps/PPSA99850.json` only
   (version, artifact_url, sha256 = GitHub's digest, icon_url pinned to the tag). Open, waiting for the maintainer.
 - **First release upload timed out** (gh removed its draft); the second went through. Tag and branch were pushed once.
+
+## 2026-12-04 — handoff — runbooks for whoever continues (docs/workflow), screenshot tools in the repo
+
+Owner: "faz uma especie de pasta de docs documentando todos esses passos ou faça uma skill para minha IA local no
+opencode conseguir continuar trabalhando nesse projeto".
+- **Done:**
+  - `docs/workflow/` (English, versioned): README (session start / end, evidence levels, code map),
+    build-test-preview, boxshelf-parity (the method of the 2026-12-04 round), console (reading, deploy, hash check),
+    release (GitHub release + store catalog PR, step by step), pitfalls (every error hit so far).
+  - `ps5/tools/boxshelf-shots.mjs`: captures the original Boxshelf (renderer/ + mock.js, served by the script
+    itself) in headless Chromium at 1920x1080. It lived only in a session scratch folder before. Default query
+    `shelf=1&retro=1&x360=1` opens on the shelf.
+  - `ps5/tools/side-by-side.py`: labelled side-by-side grid (Pillow, from a venv in `ps5/.local/venv`).
+  - `CLAUDE.md` points to `docs/workflow/`.
+  - Outside git (the owner's local setup): skill `.opencode/skills/vitrine/SKILL.md` (pt-BR: rules, this server,
+    session checklists, quality bar, state) and the project `AGENTS.md` rewritten to load it (it still said
+    v0.4.2; the old one is `AGENTS.md.bak-04dez`). The `ps5` skill (synced from the notebook) is untouched.
+- **Tests run:** every command in the docs was run as written: the art-fetch-host build, `list-library --json`, the
+  contentVersion `sed`, the screenshot tool (shelf and sort panel), side-by-side, and the read-only hash check
+  against the console (31 files, 30 equal; `param.json` differs only in contentVersion, since the console still has
+  the c5c40dc deploy with 01.004.002 and the 0.5.0 build has 01.005.000; `eboot.bin` is byte-identical).
+  `opencode debug skill` lists `vitrine`.
+- **Handoff test:** `opencode run` with the local model (no other context), read-only questions: the test command
+  and today's counts, the 0.5.1 release and store PR steps with who runs each, and the method for a flip-timing
+  change and how to prove it without seeing images. It loaded the skill, read the right runbooks and answered all
+  three correctly, citing file and line.
+- **Verified on:** PC only; no app code changed.
+- **Next step:** keep `docs/workflow/` current when a procedure changes; the skill holds only rules, environment
+  and state.
