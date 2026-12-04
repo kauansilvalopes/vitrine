@@ -165,6 +165,20 @@ static void test_listing()
     const Root swan{"/data/SwanStationPS5/games", System::psx, RootKind::folders, false};
     CHECK_EQ(scan_listing(swan, {{"Racer", true}, {"x.cue", false}}).size(), 1u);
 
+    // Wii U on the HD: PS5-ECAM keeps its "covers" folder among the games; updates and DLC are not games either.
+    const Root wiiu{"/mnt/usb0/Emulation/roms/wiiu", System::wiiu, RootKind::files_folders, false};
+    const auto u = scan_listing(wiiu, {{"covers", true},
+                                       {"New Super Mario Bros. U + New Super Luigi U [ATWP01]", true},
+                                       {"Cache", true},
+                                       {"@eaDir", true},
+                                       {"Island Party [0005000E10101D00]", true},
+                                       {"Island Party DLC [0005000c10101d00]", true},
+                                       {"Island Party [0005000010101D00]", true}});
+    CHECK_EQ(u.size(), 2u);
+    CHECK(u.size() == 2 && u[0].title.rfind("New Super Mario Bros. U", 0) == 0 && u[1].folder);
+    // a game whose name merely contains such a word stays
+    CHECK_EQ(scan_listing(swan, {{"Covers of Fate", true}, {"saves", true}}).size(), 1u);
+
     // Porpoise's mixed folder: the extension decides until the disc id is known.
     const Root mixed{"/data/porpoise/games", System::count, RootKind::files, true};
     const auto m = scan_listing(mixed, {{"a.gcm", false}, {"b.wbfs", false}, {"c.txt", false}});
@@ -212,6 +226,20 @@ static void test_appdb_and_shelves()
     CHECK(p2 && p2->games[0].title == "Alpha" && p2->games[1].title == "beta" && p2->games[2].title == "zeta");
     CHECK(!has_psp); // no PS5 emulator, no games: no shelf
     CHECK(has_ps4);  // has a game
+
+    // a Switch game's folder and its loose .nsp beside it are one game (the folder kept); two discs of one title stay
+    std::vector<Game> dup;
+    const Root eden{"/e", System::sw, RootKind::files_folders, false};
+    for (auto &g : scan_listing(eden, {{"Super Mario Odyssey", true}, {"Super Mario Odyssey [0100000000010000][v0] (5.23 GB).nsp", false},
+                                       {"Kart Racer [0100AAAA00000000][v0].nsp", false}}))
+        dup.push_back(g);
+    for (auto &g : scan_listing(ps2, {{"Long Saga (Disc 1).iso", false}, {"Long Saga (Disc 2).iso", false}}))
+        dup.push_back(g);
+    const auto merged = build_shelves(dup);
+    CHECK(merged.size() == 2 && merged[0].system == System::sw && merged[1].system == System::ps2);
+    CHECK(merged.size() == 2 && merged[1].games.size() == 2); // both discs
+    CHECK(merged.size() == 2 && merged[0].games.size() == 2 && merged[0].games[1].folder &&
+          merged[0].games[1].title == "Super Mario Odyssey");
 }
 
 static Game game(System s, const char *path, const char *title, bool folder = false)

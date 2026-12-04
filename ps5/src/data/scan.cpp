@@ -54,6 +54,26 @@ bool has_ext(std::string_view name, std::initializer_list<std::string_view> list
     return false;
 }
 
+// A folder in a games folder that is not a game: the emulators' and tools' own folders kept beside the games
+// (PS5-ECAM puts "covers" in roms/wiiu), and a Wii U title's update / DLC download (title id 0005000E / 0005000C:
+// scanner.js keeps only the game). Boxshelf tells a Wii U game by its code/*.rpx; the listings here are one level
+// deep, so the folder's name decides.
+bool not_a_game_folder(std::string_view name)
+{
+    static constexpr std::string_view kNames[] = {
+        "covers",      "cover",      "boxart",   "cache",      "shaders",      "shadercache", "mlc01",
+        "sys",         "usr",        "update",   "updates",    "dlc",          "graphicpacks", "controllerprofiles",
+        "screenshots", "saves",      "save",     "savestates", "states",       "logs",        "temp",
+        "tmp",         "bios",       "keys",     "firmware",   "textures",     "config",      "lost+found",
+        "$recycle.bin", "system volume information"};
+    for (auto n : kNames)
+        if (iequals(name, n))
+            return true;
+    if (!name.empty() && name[0] == '@') // NAS indexes (@eaDir)
+        return true;
+    return icontains(name, "[0005000e") || icontains(name, "[0005000c");
+}
+
 std::string join(std::string_view dir, std::string_view leaf)
 {
     std::string out(dir);
@@ -409,7 +429,7 @@ std::vector<Game> scan_listing(const Root &root, const std::vector<DirEntry> &en
         }
         bool take = false;
         if (e.dir)
-            take = root.kind != RootKind::files;
+            take = root.kind != RootKind::files && !not_a_game_folder(e.name);
         else
             take = root.kind != RootKind::folders && is_game_file(system, e.name);
         if (!take)
@@ -563,6 +583,21 @@ std::vector<Shelf> build_shelves(const std::vector<Game> &games)
         auto &list = shelves[i].games;
         if (std::none_of(list.begin(), list.end(), [&](const Game &x) { return x.path == g.path; }))
             list.push_back(g);
+    }
+    // One box per game (scanner.js byTitle): a game's folder and a loose file of the same title and region beside it
+    // (Switch: "Game/" and "Game [0100...][v0].nsp") are one game; the folder stays (ProsperoEden's layout, and the
+    // launcher opens its biggest file). Several files of one title (disc 1, disc 2) are left as they are.
+    for (auto &s : shelves)
+    {
+        auto &list = s.games;
+        list.erase(std::remove_if(list.begin(), list.end(),
+                                  [&](const Game &g)
+                                  {
+                                      return !g.folder &&
+                                             std::any_of(list.begin(), list.end(), [&](const Game &x)
+                                                         { return x.folder && x.region == g.region && same_title(x.title, g.title); });
+                                  }),
+                   list.end());
     }
     for (auto &s : shelves)
         std::stable_sort(s.games.begin(), s.games.end(),
