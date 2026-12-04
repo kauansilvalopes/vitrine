@@ -5,7 +5,7 @@
 | Action | Needs the owner's word in this conversation? |
 |---|---|
 | Read: `/api/state`, `/appdb`, `/api/klogs`, list or download a file, `make library`, `tools/fetch-covers.py` | no |
-| Build, test, `DEPLOY_DRY_RUN=1 make deploy`, verify files by hash | no |
+| Build, test, `make deploy DEPLOY_DRY_RUN=1` (dry run), verify files by hash | no |
 | `make deploy`, `make undeploy`, any FTP upload or delete, launching or closing an app | **yes** |
 | Restart the console, firmware, jailbreak, passwords | never: the owner does these |
 
@@ -36,7 +36,10 @@ curl -s "http://$PS5_HOST:6969/api/fs/list?path=/data/vitrine"
 From `ps5/`:
 
 1. `make test` and `make app` pass (build-test-preview.md).
-2. `DEPLOY_DRY_RUN=1 make deploy` shows what would be sent, and where. It sends nothing.
+2. `make deploy DEPLOY_DRY_RUN=1` shows what would be sent, and where. It must end with `Dry run complete; no
+   network request was sent`; any `[deploy] [1/31]` line means it is publishing: stop. (Before 2026-12-04 the form
+   `DEPLOY_DRY_RUN=1 make deploy` published for real, because `ps5/.env` sets `DEPLOY_DRY_RUN=0`; the Makefile now
+   lets the environment win, but keep the variable after `make`.)
 3. Vitrine must be closed: `/api/state` shows `"runningTitleId"` other than `PPSA99850`. If it is open, ask the owner
    to close it.
 4. `make deploy` (it reads `PS5_HOST` from `.env`). It ends with `Deployment complete`.

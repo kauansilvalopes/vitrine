@@ -886,3 +886,23 @@ Owner: "os jogos de switch no vitrine quando tento iniciar mostra que nao foi po
   is redone; without it Vitrine opens Eden on its library.
 - **Next step:** deploy at the owner's word and start a Switch game; if Eden opens without the game, look at how
   the rebuild takes a game path.
+
+## 2026-12-04 — deployed the Switch fix (owner: "sim"); a dry run that was not one
+
+- Vitrine closed (`/api/state`: no game running). Backup of the installed folder, read-only, with the owner's
+  `ps5_backup_dir.py`: 32 files, 39.3 MB in `~/ps5-backups/vitrine-2026-12-04-0316` (on the server).
+- **Incident:** the step meant as a dry run, `DEPLOY_DRY_RUN=1 make deploy`, published for real: `ps5/.env` sets
+  `DEPLOY_DRY_RUN=0` and the Makefile's `-include .env` overrode the environment. The owner had already said to
+  deploy and the app was closed, so the result is the one asked for, but the step was not what it claimed. Proven
+  afterwards against a dead address (127.0.0.2): the environment form connects, `make deploy DEPLOY_DRY_RUN=1` does
+  not.
+  - Fix: the Makefile keeps a `DEPLOY_DRY_RUN` given in the environment over `.env`'s. Checked against 127.0.0.2:
+    both forms end "Dry run complete; no network request was sent"; without the variable it publishes.
+  - `docs/workflow/console.md`, `pitfalls.md` and the local `vitrine` skill now say `make deploy DEPLOY_DRY_RUN=1`
+    and how to tell a dry run from the output. The owner's `ps5` skill (reference/13, synced from the notebook)
+    still shows the old form: the owner fixes it at the source.
+- **Deployed:** the build of aa029b8 (both Switch fixes), 31 files to `/data/homebrew/PPSA99850`. Hash check: 31
+  checked, 0 different. contentVersion on the console is now 01.005.000 (was 01.004.002 from the earlier test
+  deploy). A rebuild after the Makefile change gives the same `eboot.bin` (SHA-256 equal to the console's).
+- **Not yet seen running:** the owner starts a Switch game now. To watch: whether Eden (PPSA99016) opens straight
+  into the game or on its own library; the direct start needs port 9021 (redo the jailbreak after a restart).

@@ -41,6 +41,11 @@
   deploy. Not a failed deploy.
 - **No answer on port 6969**: the console is asleep, restarted (the owner must redo the jailbreak), or has a new
   address (DHCP). Ask the owner; do not loop.
+- **A "dry run" that published.** `DEPLOY_DRY_RUN=1 make deploy` deployed for real (2026-12-04): `ps5/.env` sets
+  `DEPLOY_DRY_RUN=0` and Make's `-include .env` overrode the environment. The Makefile now keeps a dry run asked
+  for in the environment; write it as `make deploy DEPLOY_DRY_RUN=1` anyway, and read the output: a dry run ends
+  with `Dry run complete; no network request was sent`. The owner's console notes (`ps5` skill, reference/13)
+  still show the old form.
 - **FTP "226 File deleted"** on a delete is success.
 - **An emulator can have more than one title id.** ProsperoEden is `PPSA99008`, its rebuild ("Mirror") is
   `PPSA99016`; the owner's console has only the rebuild, and opening an id that is not installed fails with the PS5's
