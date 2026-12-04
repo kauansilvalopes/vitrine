@@ -5,7 +5,13 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := app
 
+# A dry run asked for in the environment (DEPLOY_DRY_RUN=1 make deploy) must win over .env: .env's
+# DEPLOY_DRY_RUN=0 used to override it, and that "dry run" published to the console.
+DEPLOY_DRY_RUN_ASKED := $(DEPLOY_DRY_RUN)
 -include .env
+ifneq ($(DEPLOY_DRY_RUN_ASKED),)
+DEPLOY_DRY_RUN := $(DEPLOY_DRY_RUN_ASKED)
+endif
 
 APP_DEFINITIONS ?=
 APP_INCLUDE_PATHS ?=
