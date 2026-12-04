@@ -97,7 +97,9 @@ sensible jewel-case / DS case and note it). `app.js` is authoritative; re-read i
 Case anatomy to copy: the front is the cover inside a **plastic frame** of `edge` (case colour) with a top-edge rim
 highlight and a faint darkening at the far edges, a moving **specular glare band** (104°) and a one-shot **sheen**
 when a case lands; the spine is the case colour with the `spineBand` on top and the title running down in
-`spineInk`; real depth, rounded corners (`rc`), floor reflection under the shelf.
+`spineInk`; real depth, rounded corners (`rc`), floor reflection under the shelf. When a real spine picture exists
+(downloaded `covers/<key>-spine.jpg`: LaunchBox `Box - Spine`, else the strip cut out of a full wrap, as `covers.js`
+fetches it) it covers the whole side instead, stretched (`setup.css:475` `object-fit:fill`), with no band.
 
 ## 4. The target platform
 

@@ -745,3 +745,69 @@ SHA-256 313e7f1f3c5efca5cff56c3960e7edd7431f3539845f6b4f6a9e692a248f9522.
 - **Contents:** the store in /data/vitrine and streamed GameTDB (Switch/3DS).
 - **Not yet seen on the console:** the reopen after the full fetch (it should ask for about 15 games, not 217).
 - Catalog PR darkxex/ps5-homebrew-catalog#1251: apps/PPSA99850.json ps5-v0.4.1 -> ps5-v0.4.2 (#1249 for 0.4.1 was merged).
+
+## 2026-12-04 — parity round: real backs and spines, organisation as in Boxshelf
+
+Owner's brief: "a maior melhoria possível", closer to Boxshelf in organisation and case style, in stages with
+evidence. Phase 1 analysis (Boxshelf UI in a browser with `renderer/mock.js`, Vitrine previews, code reading) is the
+matrix in `docs/PS5-PARITY.md` (feature | Boxshelf file:line | Vitrine file:line | difference | effort | impact).
+
+- **Done (local commits on ps5-port, not pushed):**
+  - `aa14c53` **backs actually show.** The selected case's back is asked 380 ms after it lands (app.js ensureBack),
+    not only on Flip, and Inspect gets it too. The cover cache no longer drops a back the frame it arrives: the
+    `id|back` key matched no game and was evicted first, so on PS2/PS1 only the made-up back was ever seen. A
+    downloaded back wins over an emulator's; Porpoise backs count only when its folder lists them.
+  - `6c43f27` **real spines**, fetched as covers.js does:
+    - sources: LaunchBox `Box - Spine`, else the spine cut out of a full wrap (GameTDB coverfull, one download for
+      back and spine; LaunchBox `Box - Full`);
+    - saved as `covers/<key>-spine.jpg`, behind the "Box backs" switch;
+    - decoded stretched (`setup.css:475` object-fit:fill) and drawn over the whole side with no band.
+    - The LaunchBox cache is now `launchbox3-<k>.tsv` (spine/full columns); the old file is emptied.
+    - Fold cut shapes follow main.js CASE; Wii U was .074 and is now .058.
+  - `2b7e827` **library:**
+    - emulator data folders are not games ("covers", "cache", "shaders", saves, update, dlc, @eaDir); PS5-ECAM's
+      `covers` showed as a Wii U game, and one showed on PS1 too;
+    - Wii U update / DLC title ids are skipped;
+    - a game folder and a loose file of the same title and region are one box. The owner's Switch shelf had
+      every game twice: 16 -> 8.
+  - `ceca9fc` **held ←/→ speeds up** (320 ms, then 110 ms, 75 ms after 700 ms, 45 ms after 1400 ms; app.js 3716).
+    Menus and ↑↓ are unchanged. The case nudges 10 px at either end (bump).
+  - `56818c1` **L1/R1 sections follow the sort** (groupOf: years, genres, This week..., play-time and score
+    bands). Long labels flash at the smaller size. Count line: "5 OF 24 GAMES · FAVORITES · BY YEAR".
+  - `bc85a07` **opens on the last shelf and game** (settings.json `last`).
+  - `1aaa5fc` **hide → "Hidden: X" with □ Undo for 6 s**; the shelf lands on the neighbour, not its start.
+  - `8b51545` **"Arrange your shelves" panel** on hold ☰ (sort and filter chips applied live; L1/R1 close and jump).
+  - `d14ad27` side-case dim fades over .45 s.
+- **Files:**
+  - `ps5/src/art_codec.*`, `ps5/src/cover_decode.*`
+  - `ps5/src/app/{art_fetcher,launchbox,cover_loader,library_loader,scene,shelf,settings,i18n}.*`
+  - `ps5/src/core/input.*`, `ps5/src/data/scan.*`, `ps5/src/main.cpp`
+  - `ps5/tools/{art-fetch-host,preview-boxshelf}.cpp`, `ps5/tools/test-boxshelf.sh`
+  - `ps5/tests/{test_art,test_data,test_shelf}.cpp`
+  - `docs/PS5-PARITY.md`, `PS5-PORT.md` (case anatomy: real spines)
+- **Tests run (PC):** `make test` with software Mesa: data 238/0, shelf 109/0, art 18/0 (new: wrap cut, atlas turn),
+  list-library, preview smoke. `make app` builds. Each commit's own tree was tested before it was committed.
+- **Verified on:** PC only, in the preview (`.local/gl-real-*`, before shots in `.local/before/`):
+  - real backs on flip and in Inspect (PS2 Hannah Montana, Blade II);
+  - real spines on PS2 / PS1 / Switch / GC / 3DS / PS5. The spines came from a PC run of the app's fetcher:
+    `build/fetch-host/art-fetch-host <library.json> all spine`, 209 of 225, kept in `.local/`, never committed;
+  - Wii U without "covers"; Switch 8 games;
+  - year / genre jumps with flash, the count line in pt-BR, restore (`BOXSHELF_RESUME`), hide and undo
+    (`BOXSHELF_HIDE`), the sort panel (`BOXSHELF_PANEL`), compared against Boxshelf's own panel in the mock.
+  - **Nothing of this round has run on the console.**
+- **Deviations:**
+  - spines follow the "Box backs" switch (no own switch);
+  - for spines, the GameTDB wrap is tried before LaunchBox (one download gives back and spine);
+  - the place is saved 2 s after the last move (Boxshelf: every step; Android: 700 ms), since every write goes to
+    /data;
+  - a folder's name decides "not a game" (Boxshelf looks inside for code/*.rpx; the listings here are one level
+    deep);
+  - a game started with no time counted is "< 1 h" under Most played (Boxshelf: "Never");
+  - the panel's foot drops "and the museum".
+- **Open questions (owner):**
+  - the selected case's inner glow (setup.css:85), removed on 2026-11-10 at the owner's word: keep it off?
+- **Next step:**
+  - the owner runs this on the console. Watch the first art run: spines are new jobs for every game, about 225
+    downloads, with the same 7-day misses;
+  - then item 4 (generated back/front with the 9 scene kinds and the three title fonts);
+  - then search / collections (need text input).
