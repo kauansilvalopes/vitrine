@@ -906,3 +906,5 @@ Owner: "os jogos de switch no vitrine quando tento iniciar mostra que nao foi po
   deploy). A rebuild after the Makefile change gives the same `eboot.bin` (SHA-256 equal to the console's).
 - **Not yet seen running:** the owner starts a Switch game now. To watch: whether Eden (PPSA99016) opens straight
   into the game or on its own library; the direct start needs port 9021 (redo the jailbreak after a restart).
+- **On the console (owner: "boa funcionou"):** a Switch game started from Vitrine; `/api/state` right after showed
+  `runningTitleId` PPSA99016 (ProsperoEden's rebuild) running.
