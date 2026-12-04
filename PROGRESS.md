@@ -908,3 +908,12 @@ Owner: "os jogos de switch no vitrine quando tento iniciar mostra que nao foi po
   into the game or on its own library; the direct start needs port 9021 (redo the jailbreak after a restart).
 - **On the console (owner: "boa funcionou"):** a Switch game started from Vitrine; `/api/state` right after showed
   `runningTitleId` PPSA99016 (ProsperoEden's rebuild) running.
+
+## 2026-12-04 — release ps5-v0.5.1
+
+Owner: "sim sobe e abre o PR". contentVersion 01.005.001; tests (data 244/0, shelf 109/0, art 18/0, list-library,
+preview smoke) and `make app` pass. Tag ps5-v0.5.1, release "Vitrine 0.5.1", Latest, `PPSA99850.zip` (31 files),
+SHA-256 8f3213092e6b46dabe3f31a40a33d7a4a28d176591cc1aab72c9e98bfc8f6f61.
+- **Contents:** Switch games start again (ProsperoEden's installed id, the loose .nsp over an empty folder), seen
+  working on the owner's console; the deploy dry run fix in the Makefile; the runbooks and screenshot tools.
+- **Catalog:** PR to darkxex/ps5-homebrew-catalog, `apps/PPSA99850.json` only.
