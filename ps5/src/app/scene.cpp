@@ -516,6 +516,49 @@ void ShelfScreen::rebuild_home(double now)
     (void)now;
 }
 
+std::string ShelfScreen::count_line() const
+{
+    // app.js renderTabs() #sysCount: "5 of 24 games · favorites · by year" (the filter's and the sort's word, not on
+    // Home or the apps shelves; "of" only when a filter is on), uppercase (.sys-count)
+    const auto sys = model_.cur().system;
+    const bool home = sys == data::System::home, apps = sys == data::System::custom || sys == data::System::media;
+    const int shown = model_.cur().game_count;
+    int all = shown;
+    for (int i = 0; i < library_.shelf_count(); ++i)
+        if (library_.shelf(i).system == sys && !home)
+        {
+            all = 0;
+            for (const auto &it : library_.shelf(i).items)
+                if (it.kind == ItemKind::game &&
+                    std::find(settings_.hidden.begin(), settings_.hidden.end(), it.game.id) == settings_.hidden.end())
+                    ++all;
+        }
+    const bool filtered = settings_.filter != "all" && !home && !apps;
+    const int n = filtered ? all : shown;
+    const char *what = apps ? (n == 1 ? "APP" : "APPS") : (n == 1 ? "GAME" : "GAMES");
+    std::string line = std::to_string(n) + " " + tr(what);
+    if (filtered)
+    {
+        line = tr("%1 of %2");
+        line.replace(line.find("%1"), 2, std::to_string(shown));
+        line.replace(line.find("%2"), 2, std::to_string(n) + " " + tr(what));
+    }
+    if (!home && !apps)
+    {
+        if (filtered)
+            for (const auto &[v, label] : filter_options())
+                if (v == settings_.filter)
+                    line += " \xc2\xb7 " + label;
+        static constexpr std::pair<const char *, const char *> kSortWord[] = {
+            {"year", "by year"}, {"recent", "by last played"}, {"most", "by play time"},
+            {"rating", "by rating"}, {"genre", "by genre"}};
+        for (const auto &[v, word] : kSortWord)
+            if (settings_.sort == v)
+                line += std::string(" \xc2\xb7 ") + tr(word);
+    }
+    return upper(line);
+}
+
 std::vector<std::pair<std::string, std::string>> ShelfScreen::sort_options() const
 {
     // app.js SORTS (play time is counted in starts here)
@@ -891,8 +934,18 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
     // L1 / R1: letter sections (HINTS: Letter = L1 R1).
     if (const int d = letters_.step(in, dt))
     {
+        // sections follow the sort (app.js letter(): groupOf, Home keeps plain letters)
+        const bool home = model_.cur().system == data::System::home;
+        const long long unix_now = static_cast<long long>(std::time(nullptr));
+        auto section = [&](const Item &it)
+        {
+            if (home)
+                return section_of(it);
+            const auto *h = settings_.history_of(it.game.id);
+            return group_of(it, settings_.sort, h ? h->last : 0, h ? h->ms : 0, h ? h->count : 0, unix_now);
+        };
         std::string label;
-        if (model_.letter(d, &label))
+        if (model_.letter(d, &label, section))
         {
             flash_ = label;
             flash_at_ = now;
@@ -1925,10 +1978,7 @@ void ShelfScreen::draw_top_bar(DrawList &list, double now, const Clock &clock)
         text(list, Face::lexend600, upper(tr(st.word_sub.data())), left, y, 9.0f, wm.tag, Align::left, .38f, 9.0f);
         // .sys-count: margin-top 8px; 11px 500, .24em, uppercase, --ink-dim
         y += 9.0f + 8.0f;
-        char count[48];
-        const int n = model_.cur().game_count;
-        std::snprintf(count, sizeof count, "%d %s", n, n == 1 ? tr("GAME") : tr("GAMES"));
-        text(list, Face::lexend500, count, left, y, 11.0f, kInkDim, Align::left, .24f);
+        text(list, Face::lexend500, count_line(), left, y, 11.0f, kInkDim, Align::left, .24f);
     }
 
     // .tabs: glass capsule, padding 4, gap 4; .tab 6px 14px, 12px 500; the active one on a #ebebf0 pill.
@@ -2194,7 +2244,11 @@ void ShelfScreen::draw_letter_flash(DrawList &list, double now)
         opacity = .95f * e / .15f, scale = .8f + .2f * e / .15f;
     else
         opacity = .95f * (1.0f - (e - .15f) / .85f), scale = 1.0f + .08f * (e - .15f) / .85f;
-    const float size = std::min(H * .22f, 180.0f) * scale;
+    // .letter-flash.long (a label over 2 characters: a year, a genre, "This week"): min(11vh,96px), one line
+    std::size_t chars = 0;
+    for (unsigned char c : flash_)
+        chars += (c & 0xC0) != 0x80;
+    const float size = (chars > 2 ? std::min(H * .11f, 96.0f) : std::min(H * .22f, 180.0f)) * scale;
     list.push_opacity(opacity);
     text(list, Face::lexend800, flash_, W * .5f, kTrackY - size * .5f, size, kInk, Align::center, 0, size);
     list.pop_opacity();

@@ -152,6 +152,8 @@ class ShelfScreen
     std::vector<std::pair<std::string, std::string>> info_facts(const data::Game &game) const;
     // Menu → Sort / Filter: (value, label), built from what the library's info has
     std::vector<std::pair<std::string, std::string>> sort_options() const;
+    // The line under the wordmark: "24 GAMES", "5 OF 24 GAMES · FAVORITES · BY YEAR" (app.js #sysCount)
+    std::string count_line() const;
     std::vector<std::pair<std::string, std::string>> filter_options() const;
     float aside(double now) const; // how far the shelf has stepped aside, 0..1
     void update_covers(GlCanvas &canvas, double now);

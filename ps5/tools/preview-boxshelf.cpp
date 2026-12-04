@@ -544,6 +544,15 @@ int main(int argc, char **argv)
         if (const auto dash = key.find('-'); dash != std::string::npos)
             pick = std::atoi(key.c_str() + dash + 1), key = key.substr(0, dash);
         const System sys = boxshelf::data::system_from_key(key);
+        if (std::getenv("BOXSHELF_SORT") || std::getenv("BOXSHELF_FILTER"))
+        {
+            boxshelf::app::Settings arranged; // year, genre, rating... from the info the fetcher saved
+            if (const char *o = std::getenv("BOXSHELF_SORT"))
+                arranged.sort = o;
+            if (const char *f = std::getenv("BOXSHELF_FILTER"))
+                arranged.filter = f;
+            screen.set_settings(arranged);
+        }
         screen.set_library(real_library(".local/listings"), 0.0);
         auto &m = screen.model();
         if (m.empty())
@@ -576,6 +585,26 @@ int main(int argc, char **argv)
             if (frame > 2 && screen.covers_pending() == 0)
                 break;
             usleep(16000);
+        }
+        // BOXSHELF_JUMP=<n>: R1 n times (sections follow BOXSHELF_SORT), the picture 130 ms after the last, as its
+        // label flashes (.letter-flash at its brightest)
+        if (const char *jump = std::getenv("BOXSHELF_JUMP"))
+        {
+            for (int j = 0; j < std::atoi(jump); ++j)
+            {
+                now += 1.0;
+                press(screen, now, hui::Action::page_next);
+                screen.input(hui::InputFrame{}, now + 0.016, 0.016f);
+                for (int frame = 0; frame < 120; ++frame)
+                {
+                    host.render(screen, now + 0.02);
+                    if (frame > 2 && screen.covers_pending() == 0)
+                        break;
+                    usleep(16000);
+                }
+            }
+            host.render(screen, now + 0.13);
+            return host.write_ppm(argv[1]) ? 0 : 3;
         }
         if (flip == 3)
         {

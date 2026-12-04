@@ -2,10 +2,12 @@
 #include "app/shelf.hpp"
 
 #include "app/css.hpp"
+#include "app/i18n.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 
 namespace boxshelf::app
 {
@@ -141,14 +143,68 @@ std::string section_of(const Item &item)
     return "#";
 }
 
+std::string group_of(const Item &item, std::string_view sort, long long last, long long ms, int starts, long long now)
+{
+    if (item.kind != ItemKind::game)
+        return "\xe2\x80\xa2"; // •
+    const auto &in = item.game.info;
+    if (sort == "year")
+    {
+        const std::string y = in.year.substr(0, 4);
+        const bool ok = y.size() == 4 && std::all_of(y.begin(), y.end(), [](char c) { return c >= '0' && c <= '9'; });
+        return ok ? y : tr("Undated");
+    }
+    if (sort == "genre")
+    {
+        std::string g = in.genres.substr(0, in.genres.find(';'));
+        while (!g.empty() && g.front() == ' ')
+            g.erase(0, 1);
+        while (!g.empty() && g.back() == ' ')
+            g.pop_back();
+        return g.empty() ? tr("Other") : g;
+    }
+    if (sort == "recent")
+    {
+        if (last <= 0)
+            return tr("Never");
+        const double days = static_cast<double>(now - last) / 86400.0;
+        return tr(days < 7 ? "This week" : days < 31 ? "This month" : days < 365 ? "This year" : "Earlier");
+    }
+    if (sort == "most")
+    {
+        // started but no time counted (the console never said it closed): still played, the shortest band
+        const double hrs = static_cast<double>(ms) / 3.6e6;
+        if (hrs <= 0.0)
+            return starts > 0 ? "< 1 h" : tr("Never");
+        return hrs >= 20 ? "20 h +" : hrs >= 5 ? "5\xe2\x80\x93" "20 h" : hrs >= 1 ? "1\xe2\x80\x93" "5 h" : "< 1 h";
+    }
+    if (sort == "rating")
+    {
+        if (in.rating.empty())
+            return tr("Unrated");
+        const double r = std::atof(in.rating.c_str());
+        return r >= 4.5 ? "\xe2\x98\x85 4.5+" : r >= 4 ? "\xe2\x98\x85 4+" : r >= 3 ? "\xe2\x98\x85 3+" : "\xe2\x98\x85 < 3";
+    }
+    return section_of(item);
+}
+
 bool ShelfModel::letter(int dir, std::string *label)
+{
+    return letter(dir, label, section_of);
+}
+
+bool ShelfModel::letter(int dir, std::string *label, const std::function<std::string(const Item &)> &section)
 {
     if (shelves_.empty())
         return false;
     const auto &items = cur().items;
+    std::vector<std::string> names;
+    names.reserve(items.size());
+    for (const auto &it : items)
+        names.push_back(section(it));
     std::vector<int> starts;
     for (int i = 0; i < static_cast<int>(items.size()); ++i)
-        if (i == 0 || section_of(items[i]) != section_of(items[i - 1]))
+        if (i == 0 || names[static_cast<std::size_t>(i)] != names[static_cast<std::size_t>(i - 1)])
             starts.push_back(i);
     if (starts.size() < 2)
         return false;
@@ -160,7 +216,7 @@ bool ShelfModel::letter(int dir, std::string *label)
     const int target = dir > 0 ? starts[(k + 1) % n] : starts[sel > starts[k] ? k : (k - 1 + n) % n];
     const bool moved = go(target);
     if (label)
-        *label = section_of(items[static_cast<std::size_t>(selected())]);
+        *label = names[static_cast<std::size_t>(selected())];
     return moved;
 }
 

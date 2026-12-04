@@ -280,6 +280,53 @@ static void test_covers_to_drop()
     CHECK(covers_to_drop(held, s, 20, 100).empty());
 }
 
+// app.js groupOf(): the sections L1 / R1 jump between follow the sort.
+static void test_group_of()
+{
+    Item g;
+    g.kind = ItemKind::game;
+    g.title = "zelda";
+    const long long now = 2000000000;
+    CHECK(group_of(g, "az", 0, 0, 0, now) == "Z");
+    CHECK(group_of(g, "year", 0, 0, 0, now) == "Undated");
+    g.game.info.year = "1998-11-21";
+    CHECK(group_of(g, "year", 0, 0, 0, now) == "1998");
+    CHECK(group_of(g, "genre", 0, 0, 0, now) == "Other");
+    g.game.info.genres = "Action; Adventure";
+    CHECK(group_of(g, "genre", 0, 0, 0, now) == "Action");
+    CHECK(group_of(g, "recent", 0, 0, 0, now) == "Never");
+    CHECK(group_of(g, "recent", now - 3 * 86400, 0, 1, now) == "This week");
+    CHECK(group_of(g, "recent", now - 20 * 86400, 0, 1, now) == "This month");
+    CHECK(group_of(g, "recent", now - 200 * 86400, 0, 1, now) == "This year");
+    CHECK(group_of(g, "recent", now - 900 * 86400, 0, 1, now) == "Earlier");
+    CHECK(group_of(g, "most", 0, 0, 0, now) == "Never");
+    CHECK(group_of(g, "most", now, 0, 2, now) == "< 1 h"); // started, no time counted
+    CHECK(group_of(g, "most", now, 6LL * 3600000, 2, now) == "5\xe2\x80\x93" "20 h");
+    CHECK(group_of(g, "most", now, 30LL * 3600000, 2, now) == "20 h +");
+    CHECK(group_of(g, "rating", 0, 0, 0, now) == "Unrated");
+    g.game.info.rating = "4.2";
+    CHECK(group_of(g, "rating", 0, 0, 0, now) == "\xe2\x98\x85 4+");
+    Item tile;
+    tile.kind = ItemKind::setup;
+    CHECK(group_of(tile, "year", 0, 0, 0, now) == "\xe2\x80\xa2");
+    // the jump follows those sections: [1998 1998] [2001] [Undated]
+    Shelf s;
+    s.system = System::ps2;
+    for (const char *y : {"1998", "1998", "2001", ""})
+    {
+        Item it = g;
+        it.game.info.year = y;
+        s.items.push_back(it);
+    }
+    ShelfModel m;
+    m.set({s});
+    auto by_year = [&](const Item &it) { return group_of(it, "year", 0, 0, 0, now); };
+    std::string label;
+    CHECK(m.letter(1, &label, by_year) && m.selected() == 2 && label == "2001");
+    CHECK(m.letter(1, &label, by_year) && m.selected() == 3 && label == "Undated");
+    CHECK(m.letter(1, &label, by_year) && m.selected() == 0 && label == "1998");
+}
+
 // app.js 3716: held left / right on the shelf steps at once, again after 320 ms, then every 110 ms, 75 ms after
 // 700 ms, 45 ms after 1400 ms; menus (fast_horizontal off) and up / down keep the plain 350 / 110 ms.
 static std::vector<double> held_steps(bool fast, std::uint8_t x, std::uint8_t y)
@@ -324,6 +371,7 @@ static void test_held_repeat()
 int main()
 {
     test_held_repeat();
+    test_group_of();
     test_covers_to_drop();
     test_settings();
     test_home();

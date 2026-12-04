@@ -6,6 +6,7 @@
 #include "data/systems.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -80,8 +81,10 @@ class ShelfModel
     {
         return go(selected() + dir);
     }
-    // letter(dir): to the next / previous letter section (wraps); writes the section label.
+    // letter(dir): to the next / previous section (wraps); writes the section label. Sections are runs of items with
+    // the same label: section_of() (first letters) unless the caller gives its own (group_of() for the sort).
     bool letter(int dir, std::string *label = nullptr);
+    bool letter(int dir, std::string *label, const std::function<std::string(const Item &)> &section);
     // setSystem(current + dir), wrapping.
     bool switch_shelf(int dir);
     // 0 at the first case, 1 at the last (app.js shelfPos()).
@@ -118,6 +121,11 @@ class ShelfModel
 
 // Section label of an item for letter(): the first letter, "#" for digits/symbols, "•" for tiles.
 std::string section_of(const Item &item);
+// app.js groupOf(): the section a game falls in under a sort, for L1 / R1 and their flash: A-Z its first letter,
+// "year" its release year ("Undated"), "genre" its first genre ("Other"), "recent" how long ago it was last started,
+// "most" its time played, "rating" its score band. last: the last start (unix seconds, 0 never), ms: time played,
+// starts: how many starts, now: unix seconds. Labels are in the interface language (tr()).
+std::string group_of(const Item &item, std::string_view sort, long long last, long long ms, int starts, long long now);
 
 // The decoded pictures to let go when more than `keep` are held, furthest from the selection first. A key is a
 // game id, or "<id>|back" / "<id>|spine" for that game's other pictures: they count at their game's distance (so the
