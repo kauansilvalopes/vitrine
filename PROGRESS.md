@@ -828,4 +828,6 @@ tests (data 238/0, shelf 109/0, art 18/0, list-library, preview smoke) and `make
 SHA-256 2c6db5e7c2868420001d680094b910970a77e78a2f94fa96d552e5c4074187f7.
 - **Contents:** the 2026-12-04 parity round (real backs and spines, library clean-up, held-direction speed, sections
   and count line, the place kept, hide with undo, the sort panel, the .45 s side-case fade).
-- **Catalog:** PR to darkxex/ps5-homebrew-catalog, `apps/PPSA99850.json` only.
+- **Catalog:** PR darkxex/ps5-homebrew-catalog#1626 "Vitrine (PPSA99850) ps5-v0.5.0", `apps/PPSA99850.json` only
+  (version, artifact_url, sha256 = GitHub's digest, icon_url pinned to the tag). Open, waiting for the maintainer.
+- **First release upload timed out** (gh removed its draft); the second went through. Tag and branch were pushed once.
