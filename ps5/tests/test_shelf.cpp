@@ -249,8 +249,38 @@ static void test_settings()
     CHECK(old.history_of("x") && old.history_of("x")->ms == 0 && old.session.id.empty() && old.hidden.empty());
 }
 
+// The cover cache keeps the pictures nearest the selection; a back counts at its game's distance (it used to match
+// no game and was dropped the frame it arrived, so a flipped case on a big shelf never showed its real back).
+static void test_covers_to_drop()
+{
+    Shelf s{System::ps2, {}, 0, 0};
+    for (int i = 0; i < 40; ++i)
+    {
+        Item it;
+        it.game.id = "ps2_" + std::to_string(i);
+        s.items.push_back(it);
+    }
+    std::vector<std::string> held;
+    for (int i = 0; i < 33; ++i)
+        held.push_back("ps2_" + std::to_string(i));
+    held.push_back("ps2_20|back"); // the selected game's back
+    auto drop = covers_to_drop(held, s, 20, 32);
+    CHECK(drop.size() == 2);
+    CHECK(std::find(drop.begin(), drop.end(), "ps2_20|back") == drop.end());
+    CHECK(std::find(drop.begin(), drop.end(), "ps2_0") != drop.end()); // the furthest front goes
+    // the old selection's back: the furthest front still goes first ...
+    held.back() = "ps2_19|back";
+    drop = covers_to_drop(held, s, 20, 33);
+    CHECK(drop.size() == 1 && drop[0] == "ps2_0");
+    // ... and it goes before a front at its own distance; a game off this shelf goes before everything
+    drop = covers_to_drop({"ps2_21", "ps2_19|back", "gone_1"}, s, 20, 1);
+    CHECK(drop.size() == 2 && drop[0] == "gone_1" && drop[1] == "ps2_19|back"); // off this shelf first, then the back
+    CHECK(covers_to_drop(held, s, 20, 100).empty());
+}
+
 int main()
 {
+    test_covers_to_drop();
     test_settings();
     test_home();
     test_move();

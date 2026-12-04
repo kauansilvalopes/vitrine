@@ -102,6 +102,35 @@ bool ShelfModel::go(int index)
     return true;
 }
 
+std::vector<std::string> covers_to_drop(const std::vector<std::string> &held, const Shelf &shelf, int selected,
+                                        std::size_t keep)
+{
+    std::vector<std::string> drop;
+    if (held.size() <= keep)
+        return drop;
+    // twice the distance, +1 for a back or spine: at the same distance those go first (only the selected case shows
+    // its back), and a game no longer on this shelf goes before everything
+    std::vector<std::pair<long, std::string>> far;
+    far.reserve(held.size());
+    for (const auto &key : held)
+    {
+        const auto bar = key.find('|');
+        const std::string id = key.substr(0, bar);
+        long dist = 1L << 20;
+        for (std::size_t i = 0; i < shelf.items.size(); ++i)
+            if (shelf.items[i].kind == ItemKind::game && shelf.items[i].game.id == id)
+            {
+                dist = std::labs(static_cast<long>(i) - selected);
+                break;
+            }
+        far.emplace_back(dist * 2 + (bar != std::string::npos ? 1 : 0), key);
+    }
+    std::sort(far.begin(), far.end(), [](const auto &a, const auto &b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+    for (std::size_t k = 0; k < far.size() && held.size() - drop.size() > keep; ++k)
+        drop.push_back(far[k].second);
+    return drop;
+}
+
 std::string section_of(const Item &item)
 {
     if (item.kind != ItemKind::game)

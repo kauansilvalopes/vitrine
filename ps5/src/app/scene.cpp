@@ -1123,7 +1123,7 @@ void ShelfScreen::art_arrived(const std::string &game_id, const std::string &pat
     }
 }
 
-void ShelfScreen::update_covers(GlCanvas &canvas)
+void ShelfScreen::update_covers(GlCanvas &canvas, double now)
 {
     for (auto &old : stale_)
         canvas.invalidate(old->pixels.data());
@@ -1166,8 +1166,10 @@ void ShelfScreen::update_covers(GlCanvas &canvas)
             if (d == 0)
                 break;
         }
-    // The selected game's own back (emulator caches keep one for PS2, GameCube, Wii), once it is being flipped.
-    if (flipped_ && sel >= 0 && sel < n)
+    // The selected game's real back (app.js ensureBack(onlyReal)): asked once its case has landed (380 ms, landSel),
+    // so Triangle shows it straight away, and while it is flipped or in Inspect. It goes right after the selected
+    // front, before the neighbours.
+    if (sel >= 0 && sel < n && (flipped_ || isp_on_ || now - landed_at_ >= .38))
     {
         const Item &it = shelf.items[static_cast<std::size_t>(sel)];
         const auto &g = it.game;
@@ -1176,7 +1178,9 @@ void ShelfScreen::update_covers(GlCanvas &canvas)
             std::find(art_missing_.begin(), art_missing_.end(), key) == art_missing_.end())
         {
             const auto spec = data::cover_spec(data::style(it.system), 360);
-            wish.push_back({key, g.cover_back, it.system, false, spec.width, spec.height, std::string(), false});
+            const std::size_t at = !wish.empty() && wish.front().key == g.id ? 1 : 0;
+            wish.insert(wish.begin() + static_cast<std::ptrdiff_t>(at),
+                        {key, g.cover_back, it.system, false, spec.width, spec.height, std::string(), false});
             sig += key;
         }
     }
@@ -1186,24 +1190,18 @@ void ShelfScreen::update_covers(GlCanvas &canvas)
         wish_ = sig;
         loader_.want(std::move(wish));
     }
-    // Memory: keep the covers nearest the selection.
+    // Memory: keep the pictures nearest the selection (a back counts at its game's place: covers_to_drop).
     if (art_.size() > kMaxCovers)
     {
-        std::vector<std::pair<int, std::string>> far;
+        std::vector<std::string> held;
+        held.reserve(art_.size());
         for (const auto &[key, px] : art_)
+            held.push_back(key);
+        for (const auto &key : covers_to_drop(held, shelf, sel, kMaxCovers))
         {
-            int dist = 1 << 20;
-            for (int i = 0; i < n; ++i)
-                if (shelf.items[static_cast<std::size_t>(i)].game.id == key)
-                    dist = std::abs(i - sel);
-            far.emplace_back(dist, key);
-        }
-        std::sort(far.begin(), far.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-        for (std::size_t k = 0; art_.size() > kMaxCovers && k < far.size(); ++k)
-        {
-            canvas.invalidate(art_[far[k].second]->pixels.data());
-            art_.erase(far[k].second);
-            loader_.forget(far[k].second);
+            canvas.invalidate(art_[key]->pixels.data());
+            art_.erase(key);
+            loader_.forget(key);
         }
     }
 }
@@ -1431,7 +1429,7 @@ void ShelfScreen::draw_cases(GlCanvas &canvas, double now)
     const float away = aside(now);
     canvas.set_camera(kPerspective, kTrackX, kTrackY);
     canvas.set_view(1.0f - .08f * away, -.17f * W * away);
-    update_covers(canvas);
+    update_covers(canvas, now);
 
     // Back to front: the farthest cases first, the selected one last.
     std::vector<int> order;

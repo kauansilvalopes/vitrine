@@ -255,6 +255,11 @@ boxshelf::app::ShelfModel real_library(const std::string &dir)
         index.resolve(g);
         // the covers the app's own fetcher downloaded (src/app/library_loader.cpp does the same on the console)
         const std::string local = boxshelf::app::downloaded_cover_path(g.id);
+        const std::string back = boxshelf::app::downloaded_back_path(g.id);
+        if (FILE *f = std::fopen(back.c_str(), "rb"); f && g.cover_back.rfind("/data/boxshelf/covers/", 0) != 0)
+            std::fclose(f), g.cover_back = back;
+        else if (f)
+            std::fclose(f);
         if (FILE *f = std::fopen(local.c_str(), "rb"))
         {
             std::fclose(f);
@@ -542,8 +547,24 @@ int main(int argc, char **argv)
             return 5;
         for (int k = 0; k < m.shelf_count() && m.cur().system != sys; ++k)
             m.switch_shelf(1);
-        m.go(pick);
         double now = 5.0;
+        // BOXSHELF_WALK=<from>: walk there from that case, a step at a time, as a held D-pad would (the cover cache
+        // fills up on the way, as it does after scrolling a big shelf on the console)
+        if (const char *walk = std::getenv("BOXSHELF_WALK"))
+            for (int i = std::atoi(walk); i != pick; i += pick > i ? 1 : -1)
+            {
+                m.go(i);
+                screen.settle(now);
+                for (int frame = 0; frame < 60; ++frame)
+                {
+                    host.render(screen, now);
+                    if (frame > 2 && screen.covers_pending() == 0)
+                        break;
+                    usleep(8000);
+                }
+                now += 0.2;
+            }
+        m.go(pick);
         screen.settle(now);
         // frames until the cover thread has brought every cover in view (or 4 s)
         for (int frame = 0; frame < 240; ++frame)

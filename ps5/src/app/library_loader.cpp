@@ -175,13 +175,27 @@ void LibraryLoader::work()
     }
     auto pcsx2_has = [&](const std::string &path)
     { return !pcsx2_listed || path.rfind("/data/PCSX2/covers/", 0) != 0 || std::binary_search(pcsx2.begin(), pcsx2.end(), path); };
+    // Porpoise's back and spine (<id>.back.png, .spine.png) are only names its disc cache implies: kept only when its
+    // covers folder lists them, so a missing one never hides (or stops the download of) a back from GameTDB
+    std::vector<std::string> porpoise;
+    {
+        std::vector<DirEntry> list;
+        if (elf_get(fs_url("/api/fs/list?path=", "/data/porpoise/covers"), body, 8u << 20))
+            parse_fs_list(body, list);
+        for (const auto &e : list)
+            if (!e.dir)
+                porpoise.push_back("/data/porpoise/covers/" + e.name);
+        std::sort(porpoise.begin(), porpoise.end());
+    }
+    auto porpoise_has = [&](const std::string &path)
+    { return path.rfind("/data/porpoise/covers/", 0) != 0 || std::binary_search(porpoise.begin(), porpoise.end(), path); };
     int covered = 0;
     for (auto &g : games)
     {
         bool has_art = index.resolve(g);
-        if (!pcsx2_has(g.cover_back))
+        if (!pcsx2_has(g.cover_back) || !porpoise_has(g.cover_back))
             g.cover_back.clear();
-        if (!pcsx2_has(g.cover_spine))
+        if (!pcsx2_has(g.cover_spine) || !porpoise_has(g.cover_spine))
             g.cover_spine.clear();
         if (!pcsx2_has(g.cover_front))
             g.cover_front.clear(), has_art = false;
@@ -191,10 +205,11 @@ void LibraryLoader::work()
                 if (const System to = system_from_key(key); to != System::count && to != System::home)
                     g.system = to;
         const bool own = g.cover_front.rfind("/data/boxshelf/covers/", 0) == 0;
-        // box art the app downloaded earlier (art_fetcher), when the PC tool sent none
+        // box art the app downloaded earlier (art_fetcher), when the PC tool sent none: it wins over an emulator's
+        // picture, for the back as for the front
         long long size = 0;
         const std::string local = downloaded_cover_path(g.id), back = downloaded_back_path(g.id);
-        if (g.cover_back.empty() && store_stat(back, &size) && size > 0)
+        if (g.cover_back.rfind("/data/boxshelf/covers/", 0) != 0 && store_stat(back, &size) && size > 0)
             g.cover_back = back;
         if (!own && store_stat(local, &size) && size > 0)
         {

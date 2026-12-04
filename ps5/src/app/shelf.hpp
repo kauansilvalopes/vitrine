@@ -117,6 +117,12 @@ class ShelfModel
 // Section label of an item for letter(): the first letter, "#" for digits/symbols, "•" for tiles.
 std::string section_of(const Item &item);
 
+// The decoded pictures to let go when more than `keep` are held, furthest from the selection first. A key is a
+// game id, or "<id>|back" / "<id>|spine" for that game's other pictures: they count at their game's distance (so the
+// selected game's back stays while it is shown), and go before a front at the same distance.
+std::vector<std::string> covers_to_drop(const std::vector<std::string> &held, const Shelf &shelf, int selected,
+                                        std::size_t keep);
+
 // app.js place(): where case i sits when `selected` is selected, in CSS pixels relative to the track
 // (left 50 %, top 42 %). bw / bd: case width and depth.
 struct Pose

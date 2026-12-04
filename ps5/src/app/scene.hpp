@@ -149,7 +149,7 @@ class ShelfScreen
     std::vector<std::pair<std::string, std::string>> sort_options() const;
     std::vector<std::pair<std::string, std::string>> filter_options() const;
     float aside(double now) const; // how far the shelf has stepped aside, 0..1
-    void update_covers(GlCanvas &canvas);
+    void update_covers(GlCanvas &canvas, double now);
 
     ShelfModel model_;
     std::string status_ = "Looking for your games";
