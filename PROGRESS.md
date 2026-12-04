@@ -818,3 +818,14 @@ matrix in `docs/PS5-PARITY.md` (feature | Boxshelf file:line | Vitrine file:line
   /data/homebrew/PPSA99850 over FTP, "Deployment complete". contentVersion still 01.004.002 (no release).
 - Not yet seen running: the owner tests now. To watch: the first art run (about 225 spine downloads), memory in the
   klog, held-direction speed on the DualSense, the place kept in /data/vitrine/settings.json.
+- **Owner after testing on the console:** "top bem melhor mesmo". No fault reported.
+
+## 2026-12-04 — release ps5-v0.5.0
+
+Owner: "tem que subir uma nova release e tambem abrir um PR no repositorio do prospero". contentVersion 01.005.000;
+tests (data 238/0, shelf 109/0, art 18/0, list-library, preview smoke) and `make app` pass. Tag ps5-v0.5.0, release
+"Vitrine 0.5.0", Latest, `PPSA99850.zip` (31 files),
+SHA-256 2c6db5e7c2868420001d680094b910970a77e78a2f94fa96d552e5c4074187f7.
+- **Contents:** the 2026-12-04 parity round (real backs and spines, library clean-up, held-direction speed, sections
+  and count line, the place kept, hide with undo, the sort panel, the .45 s side-case fade).
+- **Catalog:** PR to darkxex/ps5-homebrew-catalog, `apps/PPSA99850.json` only.
