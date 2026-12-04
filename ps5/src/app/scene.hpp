@@ -56,6 +56,8 @@ class ShelfScreen
     struct Slot
     {
         Glide x, z, ry, fade;
+        // .dim: black film over the side cases, opacity .34 (1 - shade), transition opacity .45 s (ease)
+        Glide dim{0.0f, 0.0f, -1.0, .45f, Bezier{.25f, .1f, .25f, 1.0f}, false};
     };
     struct Backdrop
     {

@@ -311,6 +311,7 @@ void ShelfScreen::layout(double now, bool instant)
         s.ry.set(p.ry_deg, now, instant);
         // .slot.far{opacity:0} past WIN-2
         s.fade.set(std::abs(i - sel) > kWindow - 2 ? 0.0f : 1.0f, now, instant);
+        s.dim.set(i == sel ? 0.0f : .34f, now, instant);
     }
 }
 
@@ -320,7 +321,7 @@ void ShelfScreen::settle(double now)
         build_slots(now);
     layout(now, true);
     for (auto &s : slots_)
-        for (Glide *g : {&s.x, &s.z, &s.ry, &s.fade})
+        for (Glide *g : {&s.x, &s.z, &s.ry, &s.fade, &s.dim})
             g->set(g->to, now, true);
     // the pill takes its first place when the bar is first drawn; afterwards it is snapped here
     if (pill_x_.placed)
@@ -2096,7 +2097,7 @@ void ShelfScreen::draw_cases(GlCanvas &canvas, double now)
         else
             op.side_r = own_side.r * .8f, op.side_g = own_side.g * .8f, op.side_b = own_side.b * .8f;
         op.alpha = alpha;
-        op.shade = is_sel ? 1.0f : 0.66f; // .slot:not(.sel) .dim{opacity:.34}
+        op.shade = 1.0f - slot.dim.at(now); // .slot:not(.sel) .dim{opacity:.34}, fading .45 s
         // The front is rounded only away from the spine you see; cases right of the selection (.rside) mirror it.
         op.corner = lk.st->rc;
         op.corner_side = i > sel ? -1.0f : 1.0f;
