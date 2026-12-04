@@ -308,6 +308,7 @@ void ShelfScreen::on_moved(double now)
     // a new selection starts face up (its box gets a fresh rotateY(0))
     flipped_ = false;
     flip_.set(0.0f, now, true);
+    bump_.set(0.0f, now), bump_back_ = -1.0;
 }
 
 void ShelfScreen::play(double now)
@@ -877,11 +878,16 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
     }
     if (model_.empty())
         return;
-    // D-pad / left stick: one case per step (go(sel +- 1)); the tracker repeats a held direction.
-    if (in.nav == hui::Direction::left && model_.step(-1))
-        on_moved(now);
-    else if (in.nav == hui::Direction::right && model_.step(1))
-        on_moved(now);
+    // D-pad / left stick: one case per step (go(sel +- 1)); the tracker repeats a held direction, faster the longer
+    // it is held. At either end the case nudges instead (app.js move(): if(!go(sel+d)&&d)bump(d)).
+    if (in.nav == hui::Direction::left || in.nav == hui::Direction::right)
+    {
+        const int d = in.nav == hui::Direction::left ? -1 : 1;
+        if (model_.step(d))
+            on_moved(now);
+        else
+            bump_.set(10.0f * static_cast<float>(d), now), bump_back_ = now + .12;
+    }
     // L1 / R1: letter sections (HINTS: Letter = L1 R1).
     if (const int d = letters_.step(in, dt))
     {
@@ -1699,6 +1705,8 @@ void ShelfScreen::draw_cases(GlCanvas &canvas, double now)
 
     // The selected case's back, once it turns: its own art, or covers.js drawBack() rendered into the back target.
     const float turn = flip_.at(now);
+    if (bump_back_ >= 0.0 && now >= bump_back_)
+        bump_.set(0.0f, now), bump_back_ = -1.0;
     std::uint32_t back_tex = 0;
     bool back_drawn = false;
     float back_uv[4] = {0, 0, 1, 1};
@@ -1739,8 +1747,8 @@ void ShelfScreen::draw_cases(GlCanvas &canvas, double now)
         const auto &slot = slots_[static_cast<std::size_t>(i)];
         float alpha = slot.fade.at(now);
         const Item &item = shelf.items[static_cast<std::size_t>(i)];
-        const float x = slot.x.at(now), z = slot.z.at(now), ry = slot.ry.at(now);
         const bool is_sel = i == sel;
+        const float x = slot.x.at(now) + (is_sel ? bump_.at(now) : 0.0f), z = slot.z.at(now), ry = slot.ry.at(now);
         const Look lk = look(i);
         const float L = lk.L, band_h = lk.band_h;
         float rise = 0.0f;

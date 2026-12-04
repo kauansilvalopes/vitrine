@@ -120,6 +120,9 @@ struct InputSettings
     bool swap_confirm = false; // Circle confirms, Cross goes back
     std::uint32_t repeat_delay_us = 350000;
     std::uint32_t repeat_interval_us = 110000;
+    // Left / right while fast_horizontal is on (browsing a shelf, app.js 3716): the first repeat after 320 ms, then
+    // every 110 ms, every 75 ms once held 700 ms, every 45 ms once held 1400 ms.
+    bool fast_horizontal = false;
     float stick_deadzone = 0.16f; // radial, fraction of full deflection
 };
 
@@ -134,6 +137,11 @@ class InputTracker
     void set_settings(const InputSettings &settings)
     {
         settings_ = settings;
+    }
+    // The shelf's faster held left / right (InputSettings::fast_horizontal), switched per frame by the screen.
+    void set_fast_horizontal(bool on)
+    {
+        settings_.fast_horizontal = on;
     }
     const InputSettings &settings() const
     {
@@ -154,6 +162,7 @@ class InputTracker
     PadSample last_{};
     Direction nav_held_ = Direction::none;
     std::uint64_t nav_next_us_ = 0;
+    std::uint64_t nav_since_us_ = 0; // when the held direction started
 };
 
 } // namespace hui

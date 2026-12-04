@@ -102,6 +102,11 @@ class ShelfScreen
     {
         return qm_open_;
     }
+    // On the shelf itself (no menu, Details, Inspect or launch over it): held left / right speeds up there.
+    bool browsing() const
+    {
+        return !launching_ && !qm_open_ && !det_open_ && !isp_on_;
+    }
     void open_menu(double now);
     // Settings → Box art: 1 find what is missing, 2 download everything again; 0 when nothing was asked. Once.
     int take_art_request()
@@ -165,6 +170,10 @@ class ShelfScreen
     // Triangle: flip() turns the selected case round (.box transition: transform .75s cubic-bezier(.3,.95,.25,1)).
     bool flipped_ = false;
     Glide flip_{0.0f, 0.0f, -1.0, .75f, Bezier{.3f, .95f, .25f, 1.0f}, true};
+    // bump(): at either end of the shelf the selected case nudges 10 px the way you pushed and comes back (app.js
+    // bump(): translateX(d*10px) on the .box, its .75 s transition, back after 120 ms)
+    Glide bump_{0.0f, 0.0f, -1.0, .75f, Bezier{.3f, .95f, .25f, 1.0f}, true};
+    double bump_back_ = -1.0;
     double north_down_ = -1.0, menu_down_ = -1.0;
     ShelfModel library_; // every game, in each shelf's own order; model_ is what the sort and filter leave
     std::string starting_id_; // the game being started: it goes into the history once the console confirms it

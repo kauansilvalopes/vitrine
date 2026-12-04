@@ -147,6 +147,7 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
         from_stick = current != Direction::none;
     }
     const Direction tapped = direction_from_actions(frame.pressed);
+    const bool fast = settings_.fast_horizontal && (current == Direction::left || current == Direction::right);
     if (tapped != Direction::none && tapped != current)
     {
         frame.nav = tapped;
@@ -154,13 +155,17 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
     else if (current != nav_held_ && current != Direction::none)
     {
         frame.nav = current;
-        nav_next_us_ = now_us + settings_.repeat_delay_us;
+        nav_since_us_ = now_us;
+        nav_next_us_ = now_us + (fast ? 320000u : settings_.repeat_delay_us);
     }
     else if (current != Direction::none && now_us >= nav_next_us_)
     {
         frame.nav = current;
         frame.nav_repeat = true;
-        nav_next_us_ = now_us + settings_.repeat_interval_us;
+        const std::uint64_t since = now_us - nav_since_us_;
+        nav_next_us_ = now_us + (!fast ? settings_.repeat_interval_us : since > 1400000 ? 45000u
+                                                                     : since > 700000  ? 75000u
+                                                                                        : 110000u);
     }
     nav_held_ = current;
     frame.nav_from_stick = from_stick && frame.nav == current && tapped == Direction::none;

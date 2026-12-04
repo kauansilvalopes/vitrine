@@ -97,6 +97,7 @@ void draw(boxshelf::GlCanvas &canvas) noexcept
     }
     std::array<hui::PadSample, 64> samples;
     const std::size_t n = pad.read(samples);
+    tracker.set_fast_horizontal(screen.browsing()); // app.js 3716: held left / right speeds up on the shelf
     const hui::InputFrame in = tracker.update(std::span<const hui::PadSample>(samples.data(), n),
                                               static_cast<std::uint64_t>(now_us));
     screen.input(in, now, dt);

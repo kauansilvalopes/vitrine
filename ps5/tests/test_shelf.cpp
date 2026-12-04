@@ -4,10 +4,12 @@
 #include "app/i18n.hpp"
 #include "app/settings.hpp"
 #include "app/shelf.hpp"
+#include "core/input.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using namespace boxshelf;
 using namespace boxshelf::app;
@@ -278,8 +280,50 @@ static void test_covers_to_drop()
     CHECK(covers_to_drop(held, s, 20, 100).empty());
 }
 
+// app.js 3716: held left / right on the shelf steps at once, again after 320 ms, then every 110 ms, 75 ms after
+// 700 ms, 45 ms after 1400 ms; menus (fast_horizontal off) and up / down keep the plain 350 / 110 ms.
+static std::vector<double> held_steps(bool fast, std::uint8_t x, std::uint8_t y)
+{
+    hui::InputTracker t;
+    t.set_fast_horizontal(fast);
+    std::vector<double> at;
+    for (int f = 0; f <= 150; ++f) // 2.5 s at 60 frames a second
+    {
+        hui::PadSample p;
+        p.connected = true, p.left_x = x, p.left_y = y;
+        const std::uint64_t now = static_cast<std::uint64_t>(f) * 16667;
+        p.timestamp_us = now;
+        if (t.update(std::span<const hui::PadSample>(&p, 1), now).nav != hui::Direction::none)
+            at.push_back(static_cast<double>(now) / 1000.0);
+    }
+    return at;
+}
+
+static void test_held_repeat()
+{
+    const auto fast = held_steps(true, 0, 128); // left
+    CHECK(fast.size() > 20 && fast[0] == 0.0);
+    CHECK(fast.size() > 2 && fast[1] >= 320.0 && fast[1] < 340.0);
+    CHECK(fast.size() > 3 && fast[2] - fast[1] >= 110.0 && fast[2] - fast[1] < 120.0);
+    double last_gap = 0.0, mid_gap = 0.0;
+    for (std::size_t i = 1; i < fast.size(); ++i)
+    {
+        if (fast[i] > 1000.0 && fast[i] < 1300.0)
+            mid_gap = fast[i] - fast[i - 1];
+        last_gap = fast[i] - fast[i - 1];
+    }
+    CHECK(mid_gap >= 75.0 && mid_gap < 85.0);
+    CHECK(last_gap >= 45.0 && last_gap < 51.0);
+    const auto menu = held_steps(false, 0, 128);
+    CHECK(menu.size() > 3 && menu[1] >= 350.0 && menu.back() - menu[menu.size() - 2] >= 110.0);
+    const auto down = held_steps(true, 128, 255); // up / down switch shelves: not sped up
+    CHECK(down.size() > 3 && down[1] >= 350.0 && down.back() - down[down.size() - 2] >= 110.0);
+    CHECK(fast.size() > menu.size() + 10);
+}
+
 int main()
 {
+    test_held_repeat();
     test_covers_to_drop();
     test_settings();
     test_home();
