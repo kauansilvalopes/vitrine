@@ -977,6 +977,12 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
 {
     if (place_due_ >= 0.0 && now >= place_due_)
         save_place();
+    if (sp_save_due_ >= 0.0 && now >= sp_save_due_)
+    {
+        sp_save_due_ = -1.0;
+        if (!save_settings(settings_))
+            toast(tr("Could not save the settings"), false, false, now);
+    }
     if (launching_)
     {
         if (in.is_pressed(hui::Action::back) && (launch_failed_ || launch_end_ >= 0.0))
@@ -985,6 +991,8 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
     }
     if (qm_open_)
         return menu_input(in, now);
+    if (sp_open_)
+        return sort_input(in, now, dt);
     if (det_open_)
         return details_input(in, now);
     if (isp_on_)
@@ -1008,16 +1016,7 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
     if (menu_down_ >= 0.0 && in.is_held(hui::Action::menu) && now - menu_down_ >= .5)
     {
         menu_down_ = -1.0;
-        open_menu(now);
-        const auto rows = menu_rows();
-        for (std::size_t r = 0; r < rows.size(); ++r)
-            if (rows[r].kind == 5)
-            {
-                qm_row_ = qm_sub_ = static_cast<int>(r);
-                qm_chip_ = std::max(0, rows[r].current);
-                qm_hl_.set(static_cast<float>(r), now, true);
-            }
-        return;
+        return open_sort(now);
     }
     if ((in.released & hui::action_bit(hui::Action::menu)) && menu_down_ >= 0.0)
     {
@@ -1038,25 +1037,7 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
     }
     // L1 / R1: letter sections (HINTS: Letter = L1 R1).
     if (const int d = letters_.step(in, dt))
-    {
-        // sections follow the sort (app.js letter(): groupOf, Home keeps plain letters)
-        const bool home = model_.cur().system == data::System::home;
-        const long long unix_now = static_cast<long long>(std::time(nullptr));
-        auto section = [&](const Item &it)
-        {
-            if (home)
-                return section_of(it);
-            const auto *h = settings_.history_of(it.game.id);
-            return group_of(it, settings_.sort, h ? h->last : 0, h ? h->ms : 0, h ? h->count : 0, unix_now);
-        };
-        std::string label;
-        if (model_.letter(d, &label, section))
-        {
-            flash_ = label;
-            flash_at_ = now;
-            on_moved(now);
-        }
-    }
+        letter_jump(d, now);
     // Triangle: a tap flips (PAD_HINTS: Flip, hold for favourite); Circle turns a flipped case back.
     if (in.is_pressed(hui::Action::north))
         north_down_ = now;
@@ -1090,6 +1071,171 @@ void ShelfScreen::input(const hui::InputFrame &in, double now, float dt)
         on_moved(now);
         bg_due_ = now; // a new shelf repaints the wash at once
     }
+}
+
+void ShelfScreen::letter_jump(int dir, double now)
+{
+    if (model_.empty())
+        return;
+    // sections follow the sort (app.js letter(): groupOf, Home keeps plain letters)
+    const bool home = model_.cur().system == data::System::home;
+    const long long unix_now = static_cast<long long>(std::time(nullptr));
+    auto section = [&](const Item &it)
+    {
+        if (home)
+            return section_of(it);
+        const auto *h = settings_.history_of(it.game.id);
+        return group_of(it, settings_.sort, h ? h->last : 0, h ? h->ms : 0, h ? h->count : 0, unix_now);
+    };
+    std::string label;
+    if (model_.letter(dir, &label, section))
+    {
+        flash_ = label;
+        flash_at_ = now;
+        on_moved(now);
+    }
+}
+
+// ---- sort panel (app.js openSort / renderSort / pickSort) ---------------------------------------------------------
+
+void ShelfScreen::open_sort(double now)
+{
+    if (model_.empty())
+        return;
+    set_flipped(false, now);
+    sp_open_ = true, sp_row_ = 0;
+    sp_fade_.set(1.0f, now), sp_card_.set(1.0f, now);
+}
+
+void ShelfScreen::sort_input(const hui::InputFrame &in, double now, float dt)
+{
+    auto close = [&]
+    {
+        sp_open_ = false;
+        sp_fade_.set(0.0f, now), sp_card_.set(0.0f, now);
+    };
+    if (in.is_pressed(hui::Action::confirm) || in.is_pressed(hui::Action::back) || in.is_pressed(hui::Action::menu))
+        return close();
+    if (const int d = letters_.step(in, dt)) // sortKey(): Z / C close the panel and jump a section
+    {
+        close();
+        return letter_jump(d, now);
+    }
+    if (in.nav == hui::Direction::up || in.nav == hui::Direction::down)
+    {
+        sp_row_ = 1 - sp_row_;
+        return;
+    }
+    if (in.nav != hui::Direction::left && in.nav != hui::Direction::right)
+        return;
+    // sortStep(): the next / previous option of the row, wrapping, applied at once
+    const auto list = sp_row_ == 0 ? sort_options() : filter_options();
+    std::string &v = sp_row_ == 0 ? settings_.sort : settings_.filter;
+    const int n = static_cast<int>(list.size());
+    int k = 0;
+    for (int i = 0; i < n; ++i)
+        if (list[static_cast<std::size_t>(i)].first == v)
+            k = i;
+    k = (k + (in.nav == hui::Direction::right ? 1 : -1) + n) % n;
+    v = list[static_cast<std::size_t>(k)].first;
+    arrange(now);
+    sp_save_due_ = now + .5;
+}
+
+void ShelfScreen::draw_sort(GlCanvas &canvas, double now)
+{
+    const float fade = sp_fade_.at(now);
+    if (fade <= 0.001f && !sp_open_)
+        return;
+    // .sortpanel: inset 0, linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.15) 55%, transparent), padding-top 96
+    canvas.glass();
+    DrawList &list = canvas.list();
+    list.push_opacity(fade);
+    list.linear_gradient({0, 0, W, H * .55f}, 180.0f, Color{0, 0, 0, .55f}, Color{0, 0, 0, .15f});
+    list.linear_gradient({0, H * .55f, W, H * .45f}, 180.0f, Color{0, 0, 0, .15f}, Color{0, 0, 0, 0});
+    // .sp-card: min(880px,92vw), padding 18 20 14, radius 20, rgba(14,16,24,.82) over an 18px blur, 1px --line,
+    // 0 30px 80px rgba(0,0,0,.5)
+    // (width is the content box: the card is that plus its padding and border)
+    const float pad_x = 20.0f, cw = std::min(880.0f, W * .92f) + pad_x * 2 + 2.0f, row_pad = 10.0f, lbl_w = 64.0f, gap = 14.0f;
+    const float opts_w = cw - pad_x * 2 - row_pad * 2 - lbl_w - gap;
+    const float chip_h = 7.0f * 2 + 16.0f + 2.0f, chip_gap = 6.0f;
+    const std::vector<std::pair<std::string, std::string>> rows[2] = {sort_options(), filter_options()};
+    const std::string *picked[2] = {&settings_.sort, &settings_.filter};
+    auto chip_w = [&](const std::string &label) { return measure(Face::lexend500, label, 13.0f) + 28.0f + 2.0f; };
+    float row_h[2];
+    for (int r = 0; r < 2; ++r)
+    {
+        float x = 0.0f;
+        int lines = 1;
+        for (const auto &o : rows[r])
+        {
+            const float w = chip_w(o.second);
+            if (x > 0.0f && x + w > opts_w)
+                x = 0.0f, ++lines;
+            x += w + chip_gap;
+        }
+        row_h[r] = 8.0f * 2 + static_cast<float>(lines) * chip_h + static_cast<float>(lines - 1) * chip_gap;
+    }
+    const float title_h = 15.0f, foot_h = 14.0f;
+    const float ch = 18.0f + title_h + 12.0f + row_h[0] + row_h[1] + 10.0f + foot_h + 14.0f;
+    const float cx = (W - cw) * .5f, cy = 96.0f - 10.0f * (1.0f - sp_card_.at(now));
+    list.shadow({cx, cy + 30.0f, cw, ch}, 20.0f, 80.0f, Color{0, 0, 0, .5f});
+    if (canvas.glass_texture())
+        list.glass(canvas.glass_texture(), {cx, cy, cw, ch}, 20.0f, Color{1, 1, 1, 1});
+    list.bordered_rect({cx, cy, cw, ch}, 20.0f, Color{14 / 255.f, 16 / 255.f, 24 / 255.f, canvas.glass_texture() ? .82f : .95f},
+                       1.0f, kLine);
+    // .sp-title: 12px 600 .14em uppercase, dim, margin-bottom 12
+    float y = cy + 18.0f;
+    text(list, Face::lexend600, upper(tr("Arrange your shelves")), cx + pad_x, y, 12.0f, kInkDim, Align::left, .14f, title_h);
+    y += title_h + 12.0f;
+    const char *labels[2] = {tr("Sort by"), tr("Show")};
+    for (int r = 0; r < 2; ++r)
+    {
+        // .sp-row: padding 8 10, radius 14; .active rgba(255,255,255,.05); .sp-lbl 64px, 12px dim
+        const float rx = cx + pad_x, rw = cw - pad_x * 2;
+        if (r == sp_row_)
+            list.rounded_rect({rx, y, rw, row_h[r]}, 14.0f, Color{1, 1, 1, .05f});
+        // align-items: center: the label at the middle of its row however many lines the options take
+        text(list, Face::lexend500, labels[r], rx + row_pad, y + (row_h[r] - 15.0f) * .5f, 12.0f, kInkDim, Align::left, 0.0f, 15.0f);
+        const float ox = rx + row_pad + lbl_w + gap;
+        float x = 0.0f, oy = y + 8.0f;
+        for (const auto &[value, label] : rows[r])
+        {
+            const float w = chip_w(label);
+            if (x > 0.0f && x + w > opts_w)
+                x = 0.0f, oy += chip_h + chip_gap;
+            const bool on = value == *picked[r];
+            const Rect chip{ox + x, oy, w, chip_h};
+            // .sp-opt: 7px 14px, r 999, rgba(255,255,255,.05), dim 13px 500; .on rgba(255,255,255,.92) #10121a;
+            // the active row's chosen one: 0 0 0 2px rgba(255,255,255,.35), 0 0 18px the selection glow
+            if (on && r == sp_row_)
+            {
+                list.shadow(chip, chip_h * .5f, 18.0f, Color{120 / 255.f, 140 / 255.f, 1.0f, .4f});
+                list.rounded_rect({chip.x - 2, chip.y - 2, chip.w + 4, chip.h + 4}, chip_h * .5f + 2, Color{1, 1, 1, .35f});
+            }
+            list.rounded_rect(chip, chip_h * .5f, on ? Color{1, 1, 1, .92f} : Color{1, 1, 1, .05f});
+            text(list, Face::lexend500, label, chip.x + 15.0f, chip.y + 8.0f, 13.0f, on ? rgb(0x10121a) : kInkDim, Align::left,
+                 0.0f, 16.0f);
+            x += w + chip_gap;
+        }
+        y += row_h[r];
+    }
+    // .sp-foot: margin-top 10, padding 0 10, 11px dim
+    y += 10.0f;
+    std::string foot;
+    if (model_.cur().system == data::System::home)
+        foot = tr("Home keeps its own order. ");
+    else
+    {
+        const int n = model_.cur().game_count;
+        foot = tr(n == 1 ? "%1 game on %2" : "%1 games on %2");
+        foot.replace(foot.find("%1"), 2, std::to_string(n));
+        foot.replace(foot.find("%2"), 2, tab_name(model_.cur().system));
+        foot += " \xc2\xb7 ";
+    }
+    foot += tr("L1 / R1 jump between sections \xc2\xb7 applies to every shelf");
+    text(list, Face::lexend500, foot, cx + pad_x + row_pad, y, 11.0f, kInkDim, Align::left, 0.0f, foot_h);
+    list.pop_opacity();
 }
 
 // ---- backdrop ---------------------------------------------------------------------------------------------------
@@ -3234,6 +3380,7 @@ void ShelfScreen::draw(GlCanvas &canvas, double now, const Clock &clock)
         draw_splash(hud, std::max(0.0f, static_cast<float>(now - intro_at_) / .9f));
     draw_details(canvas, now);
     draw_menu(canvas, now);
+    draw_sort(canvas, now);
     draw_launch(canvas, now);
     draw_toast(canvas.list(), now); // the list after the panels' glass split
 }

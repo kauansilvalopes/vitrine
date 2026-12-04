@@ -105,7 +105,7 @@ class ShelfScreen
     // On the shelf itself (no menu, Details, Inspect or launch over it): held left / right speeds up there.
     bool browsing() const
     {
-        return !launching_ && !qm_open_ && !det_open_ && !isp_on_;
+        return !launching_ && !qm_open_ && !det_open_ && !isp_on_ && !sp_open_;
     }
     void open_menu(double now);
     // Menu → Hide this game: hidden, the shelf on its neighbour, "Hidden: X" with Undo (Square) for 6 s
@@ -196,6 +196,18 @@ class ShelfScreen
     bool qm_open_ = false;
     Glide qm_{0.0f, 0.0f, -1.0, .55f, Bezier{.22f, .9f, .25f, 1.0f}, true};
     Glide qm_hl_{0.0f, 0.0f, -1.0, .32f, Bezier{.3f, .9f, .25f, 1.0f}, false}; // the white pill's row
+    // app.js openSort(): "Arrange your shelves" (hold Options): Sort by / Show rows applied live; left / right picks,
+    // up / down changes row, Cross / Circle / Options close, L1 / R1 close and jump a section. .sortpanel opacity .25 s,
+    // .sp-card translateY(-10px) -> 0 over .35 s cubic-bezier(.2,.9,.25,1); the choice is saved 500 ms after.
+    bool sp_open_ = false;
+    int sp_row_ = 0;
+    double sp_save_due_ = -1.0;
+    Glide sp_fade_{0.0f, 0.0f, -1.0, .25f, Bezier{.25f, .1f, .25f, 1.0f}, true};
+    Glide sp_card_{0.0f, 0.0f, -1.0, .35f, Bezier{.2f, .9f, .25f, 1.0f}, true};
+    void open_sort(double now);
+    void sort_input(const hui::InputFrame &in, double now, float dt);
+    void draw_sort(GlCanvas &canvas, double now);
+    void letter_jump(int dir, double now);
     int qm_row_ = 0, qm_sub_ = -1, qm_chip_ = 0;
     bool det_open_ = false;
     bool isp_on_ = false;

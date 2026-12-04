@@ -618,6 +618,31 @@ int main(int argc, char **argv)
             host.render(screen, now + 0.13);
             return host.write_ppm(argv[1]) ? 0 : 3;
         }
+        // BOXSHELF_PANEL=<n>: Options held (the sort panel), then right n times on Sort by (applied live)
+        if (const char *panel = std::getenv("BOXSHELF_PANEL"))
+        {
+            press(screen, now, hui::Action::menu);
+            hui::InputFrame held;
+            held.held = hui::action_bit(hui::Action::menu);
+            screen.input(held, now + 0.6, 0.016f);
+            now += 0.7;
+            for (int k = 0; k < std::atoi(panel); ++k)
+            {
+                hui::InputFrame right;
+                right.nav = hui::Direction::right;
+                screen.input(right, now, 0.016f);
+                now += 0.3;
+            }
+            for (int frame = 0; frame < 120; ++frame)
+            {
+                host.render(screen, now);
+                if (frame > 2 && screen.covers_pending() == 0)
+                    break;
+                usleep(16000);
+            }
+            host.render(screen, now + 1.0);
+            return host.write_ppm(argv[1]) ? 0 : 3;
+        }
         // BOXSHELF_HIDE=1: Menu → Hide this game on the pick (the toast with Undo, the shelf on its neighbour);
         // 2: then Square, as Undo (the game back, selected again)
         if (const char *hide = std::getenv("BOXSHELF_HIDE"))
