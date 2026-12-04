@@ -34,11 +34,11 @@ make test
 
 The C++ tests build with `-Wall -Wextra -Werror` and AddressSanitizer + UBSan, so a warning or a leak fails them.
 
-Expected output on 2026-12-04 (v0.5.0); the counts grow as tests are added:
+Expected output on 2026-12-04 (v0.5.1); the counts grow as tests are added:
 
 ```
 param.json ok: PPSA99850
-data tests: 238 checks, 0 failed
+data tests: 244 checks, 0 failed
 shelf tests: 109 checks, 0 failed
 art tests: 18 checks, 0 failed
 list-library ok

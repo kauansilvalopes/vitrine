@@ -916,4 +916,5 @@ preview smoke) and `make app` pass. Tag ps5-v0.5.1, release "Vitrine 0.5.1", Lat
 SHA-256 8f3213092e6b46dabe3f31a40a33d7a4a28d176591cc1aab72c9e98bfc8f6f61.
 - **Contents:** Switch games start again (ProsperoEden's installed id, the loose .nsp over an empty folder), seen
   working on the owner's console; the deploy dry run fix in the Makefile; the runbooks and screenshot tools.
-- **Catalog:** PR to darkxex/ps5-homebrew-catalog, `apps/PPSA99850.json` only.
+- **Catalog:** PR darkxex/ps5-homebrew-catalog#1627 "Vitrine (PPSA99850) ps5-v0.5.1", `apps/PPSA99850.json` only
+  (version, artifact_url, sha256 = GitHub's digest, icon_url pinned to the tag); #1626 (0.5.0) was merged before it.
