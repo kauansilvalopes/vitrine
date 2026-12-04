@@ -811,3 +811,10 @@ matrix in `docs/PS5-PARITY.md` (feature | Boxshelf file:line | Vitrine file:line
     downloads, with the same 7-day misses;
   - then item 4 (generated back/front with the 9 scene kinds and the three title fonts);
   - then search / collections (need text input).
+
+## 2026-12-04 — deployed to the console (owner: "faz deploy no meu ps5 pra testar")
+
+- `make deploy PS5_HOST=192.168.2.119` from eb2e7e3 (the parity round above): 31 files to
+  /data/homebrew/PPSA99850 over FTP, "Deployment complete". contentVersion still 01.004.002 (no release).
+- Not yet seen running: the owner tests now. To watch: the first art run (about 225 spine downloads), memory in the
+  klog, held-direction speed on the DualSense, the place kept in /data/vitrine/settings.json.
