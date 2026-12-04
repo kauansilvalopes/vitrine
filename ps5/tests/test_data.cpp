@@ -99,6 +99,15 @@ static void test_rules()
     CHECK_EQ(make_game_id(System::ps2, "/a").substr(0, 4), "ps2:");
     CHECK_EQ(emulator_app(System::sw), std::string_view("PPSA99008"));
     CHECK(emulator_app(System::ps5).empty());
+    // the owner's console has only ProsperoEden's rebuild, PPSA99016: PPSA99008 does not start there
+    const std::vector<std::string> rebuild = {"PPSA99764", "PPSA99016", "PPSA99000"}, original = {"PPSA99008"},
+                                   both = {"PPSA99008", "PPSA99016"}, none = {};
+    CHECK_EQ(emulator_app(System::sw, rebuild), std::string_view("PPSA99016"));
+    CHECK_EQ(emulator_app(System::sw, both), std::string_view("PPSA99016"));
+    CHECK_EQ(emulator_app(System::sw, original), std::string_view("PPSA99008"));
+    CHECK_EQ(emulator_app(System::sw, none), std::string_view("PPSA99008"));
+    CHECK_EQ(emulator_app(System::gc, rebuild), std::string_view("PPSA99764"));
+    CHECK(emulator_app(System::ps5, rebuild).empty());
 }
 
 static void test_roots()

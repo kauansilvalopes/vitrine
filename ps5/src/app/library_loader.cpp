@@ -75,7 +75,10 @@ void LibraryLoader::work()
             continue;
         ++listed;
         for (auto &g : scan_listing(root, entries))
+        {
+            g.app = std::string(emulator_app(g.system, installed)); // the emulator build this console has
             games.push_back(std::move(g));
+        }
     }
     hui::sys::log("[BOXSHELF] library: %d roots listed, %zu games", listed, games.size());
 
@@ -230,7 +233,7 @@ void LibraryLoader::work()
     std::vector<Shelf> shelves;
     for (const auto &s : build_shelves(games))
     {
-        const auto app = emulator_app(s.system);
+        const auto app = emulator_app(s.system, installed);
         const bool has_emu = !app.empty() && std::find(installed.begin(), installed.end(), app) != installed.end();
         shelves.push_back(prepare_shelf(s, has_emu));
     }

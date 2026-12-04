@@ -315,6 +315,13 @@ std::string_view emulator_app(System system) noexcept
     }
 }
 
+std::string_view emulator_app(System system, const std::vector<std::string> &installed) noexcept
+{
+    if (system == System::sw && std::find(installed.begin(), installed.end(), "PPSA99016") != installed.end())
+        return "PPSA99016"; // ProsperoEden's rebuild
+    return emulator_app(system);
+}
+
 // ---------------------------------------------------------------- roots
 
 std::vector<Root> default_roots()

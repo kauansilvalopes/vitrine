@@ -75,6 +75,10 @@ bool same_title(std::string_view a, std::string_view b);
 bool meaningless(std::string_view title);
 // Title id of the PS5 emulator app for a system (PS5-PORT.md section 5); empty when none.
 std::string_view emulator_app(System system) noexcept;
+// The emulator's title id on this console, given the ids /appdb lists: ProsperoEden is PPSA99008, and its rebuild
+// (the "Mirror" build) installs as PPSA99016; the console opens only the one that is installed, so the rebuild wins
+// when it is there (Estante's eden_app_id). Other systems: emulator_app(system).
+std::string_view emulator_app(System system, const std::vector<std::string> &installed) noexcept;
 
 // ---- roots ----
 // The owner's HD layout (/mnt/usbN/Emulation/...) and the emulators' own folders (Estante's *_roots).

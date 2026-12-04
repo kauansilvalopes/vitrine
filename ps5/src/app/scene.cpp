@@ -367,7 +367,8 @@ void ShelfScreen::play(double now)
         r.app = g.app;
     else
     {
-        r.app = std::string(data::emulator_app(sys));
+        // the library loader set the emulator build this console has (ProsperoEden: PPSA99008 or PPSA99016)
+        r.app = g.app.size() == 9 ? g.app : std::string(data::emulator_app(sys));
         r.target = g.path;
         r.ps1_folder = sys == data::System::psx && g.folder;
         r.switch_folder = sys == data::System::sw && g.folder;
