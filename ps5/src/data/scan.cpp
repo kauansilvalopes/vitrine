@@ -592,17 +592,19 @@ std::vector<Shelf> build_shelves(const std::vector<Game> &games)
             list.push_back(g);
     }
     // One box per game (scanner.js byTitle): a game's folder and a loose file of the same title and region beside it
-    // (Switch: "Game/" and "Game [0100...][v0].nsp") are one game; the folder stays (ProsperoEden's layout, and the
-    // launcher opens its biggest file). Several files of one title (disc 1, disc 2) are left as they are.
+    // (Switch: "Game/" and "Game [0100...][v0].nsp") are one game, and the file stays: it is what the emulator opens.
+    // The folder may be empty (ProsperoEden's rebuild wants the .nsp files loose in roms/ and leaves the old per-game
+    // folders behind, as on the owner's HD); Estante's eden_game_entry() drops it too. The listings are one level
+    // deep, so what is inside a folder is not known here. Several files of one title (disc 1, disc 2) stay.
     for (auto &s : shelves)
     {
         auto &list = s.games;
         list.erase(std::remove_if(list.begin(), list.end(),
                                   [&](const Game &g)
                                   {
-                                      return !g.folder &&
+                                      return g.folder &&
                                              std::any_of(list.begin(), list.end(), [&](const Game &x)
-                                                         { return x.folder && x.region == g.region && same_title(x.title, g.title); });
+                                                         { return !x.folder && x.region == g.region && same_title(x.title, g.title); });
                                   }),
                    list.end());
     }

@@ -236,7 +236,8 @@ static void test_appdb_and_shelves()
     CHECK(!has_psp); // no PS5 emulator, no games: no shelf
     CHECK(has_ps4);  // has a game
 
-    // a Switch game's folder and its loose .nsp beside it are one game (the folder kept); two discs of one title stay
+    // a Switch game's folder and its loose .nsp beside it are one game, the .nsp (the owner's folders are empty: the
+    // rebuilt ProsperoEden wants the files loose); two discs of one title stay
     std::vector<Game> dup;
     const Root eden{"/e", System::sw, RootKind::files_folders, false};
     for (auto &g : scan_listing(eden, {{"Super Mario Odyssey", true}, {"Super Mario Odyssey [0100000000010000][v0] (5.23 GB).nsp", false},
@@ -247,8 +248,9 @@ static void test_appdb_and_shelves()
     const auto merged = build_shelves(dup);
     CHECK(merged.size() == 2 && merged[0].system == System::sw && merged[1].system == System::ps2);
     CHECK(merged.size() == 2 && merged[1].games.size() == 2); // both discs
-    CHECK(merged.size() == 2 && merged[0].games.size() == 2 && merged[0].games[1].folder &&
-          merged[0].games[1].title == "Super Mario Odyssey");
+    CHECK(merged.size() == 2 && merged[0].games.size() == 2 && !merged[0].games[1].folder &&
+          merged[0].games[1].title == "Super Mario Odyssey" &&
+          merged[0].games[1].path == "/e/Super Mario Odyssey [0100000000010000][v0] (5.23 GB).nsp");
 }
 
 static Game game(System s, const char *path, const char *title, bool folder = false)

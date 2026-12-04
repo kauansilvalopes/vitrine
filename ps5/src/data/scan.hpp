@@ -109,7 +109,7 @@ struct Shelf
     System system;
     std::vector<Game> games; // sorted by title
 };
-// Merges games (same path once; a loose file with the same title as a game folder beside it is that game), groups
+// Merges games (same path once; a game folder with the same title as a loose file beside it is that file), groups
 // them per system in shelf order and sorts each shelf by title. A shelf with no game is left out, whatever emulators
 // are installed.
 std::vector<Shelf> build_shelves(const std::vector<Game> &games);
